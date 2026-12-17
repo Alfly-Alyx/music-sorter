@@ -43,7 +43,8 @@ namespace RangeurMusique
                    $"{p.DossiersVidesExistants.Count} dossiers déjà vides à supprimer, " +
                    $"{p.DossiersRenommes.Count} dossiers renommés (majuscules), {dep.Count(o => o.Fichier.EstAudio && !string.Equals(Path.GetFileName(o.Source), Path.GetFileName(o.Cible), StringComparison.Ordinal))} fichiers renommés, " +
                    $"{p.Tags.Select(t => t.Op).Distinct().Count()} morceaux dont les tags artiste/album seront mis en accord, " +
-                   $"{p.Wav.Count(w => !w.Flac)} WAV aux tags réparés, {p.Wav.Count(w => w.Flac)} WAV convertis en FLAC (originaux dans {(p.DossierOriginauxWav ?? "—")}). Aucun fichier supprimé ni écrasé.";
+                   $"{p.Wav.Count(w => !w.Flac && !w.Structure)} WAV aux tags réparés, {p.Wav.Count(w => w.Flac)} WAV convertis en FLAC (originaux dans {(p.DossierOriginauxWav ?? "—")}), " +
+                   $"{p.Wav.Count(w => w.Structure)} fichiers à la structure abîmée réécrits au propre (originaux dans {(p.DossierOriginauxStructure ?? "—")}), {p.Ops.Count(o => o.Fichier?.StructAbime != null)} fichiers au son abîmé signalés. Aucun fichier supprimé ni écrasé.";
         }
 
         public static string Texte(Analyse a, Plan p)
@@ -100,7 +101,7 @@ namespace RangeurMusique
                 }
                 if (p.Wav.Count > 0)
                 {
-                    var rep = p.Wav.Where(w => !w.Flac).ToList(); var fl = p.Wav.Where(w => w.Flac).ToList();
+                    var rep = p.Wav.Where(w => !w.Flac && !w.Structure).ToList(); var fl = p.Wav.Where(w => w.Flac).ToList();
                     if (rep.Count > 0)
                     {
                         sb.AppendLine($"=== WAV : TAGS RÉPARÉS ({rep.Count} morceaux) ===");
@@ -115,6 +116,22 @@ namespace RangeurMusique
                         foreach (var w in fl) sb.AppendLine($"- {Rel(p.Racine, w.Op.Source)}  ->  {Rel(p.Destination, w.Final)}   {w.Raison}");
                         sb.AppendLine();
                     }
+                }
+                var st = p.Wav.Where(w => w.Structure).ToList();
+                if (st.Count > 0)
+                {
+                    sb.AppendLine($"=== STRUCTURE RÉPARÉE ({st.Count} fichiers) ===");
+                    sb.AppendLine("Le fichier est réécrit au propre à côté, le son est recopié tel quel et vérifié identique octet pour octet (FLAC : décodage complet), puis l'original part dans " + p.DossierOriginauxStructure + ". Annulable.");
+                    foreach (var w in st) sb.AppendLine($"- {Rel(p.Racine, w.Op.Source)}   {w.Raison}");
+                    sb.AppendLine();
+                }
+                var ab = p.Ops.Where(o => o.Fichier?.StructAbime != null).ToList();
+                if (ab.Count > 0)
+                {
+                    sb.AppendLine($"=== SON ABÎMÉ OU NON RÉPARABLE ({ab.Count} fichiers, signalés seulement) ===");
+                    sb.AppendLine("Le son lui-même manque ou est corrompu : on ne peut pas le recréer. Ces fichiers ne sont pas réécrits (le reste de leur structure peut l'être). À remplacer par une autre copie si tu en as une.");
+                    foreach (var o in ab) sb.AppendLine($"- {Rel(p.Racine, o.Source)}   {o.Fichier.StructAbime}");
+                    sb.AppendLine();
                 }
                 sb.AppendLine("=== DÉPLACEMENTS PRÉVUS ===");
                 foreach (var o in p.Deplacements) sb.AppendLine($"{Rel(p.Racine, o.Source)}  ->  {Rel(p.Destination, o.Cible)}");

@@ -429,6 +429,27 @@ namespace RangeurMusique
                 }
                 if (dejaFlac > 0) plan.Avertissements.Add($"{dejaFlac} WAV non convertis en FLAC : le même album existe déjà en FLAC dans la bibliothèque (leurs tags sont seulement réparés si besoin).");
             }
+            // ---- 6c. Fichiers à la structure abîmée (tous formats) : réécrits au propre, son recopié tel quel et vérifié ----
+            if (reg.ReparerStructure && !string.IsNullOrWhiteSpace(reg.DossierOriginauxStructure))
+            {
+                plan.DossierOriginauxStructure = Path.GetFullPath(reg.DossierOriginauxStructure).TrimEnd('\\', '/');
+                foreach (var op in plan.Ops)
+                {
+                    var f = op.Fichier; var g = f?.Groupe;
+                    if (f == null || f.StructProbleme == null || !f.StructReparable || op.MisDeCote || op.Doublon || opsWav.ContainsKey(op)) continue; // un WAV réécrit pour ses tags sort déjà propre
+                    // réparé même dans un album « Ne pas toucher » : rien n'est déplacé ni renommé, le fichier reste à sa place
+                    if (op.Type == TypeOp.DoublonIdentique) continue;
+                    var place = op.Type == TypeOp.Deplacer ? op.Cible : op.Source;
+                    var baseRel = place.StartsWith(plan.Destination + Noms.Sep, StringComparison.OrdinalIgnoreCase) ? plan.Destination : an.Racine;
+                    var relDest = place.Substring(baseRel.Length).TrimStart('\\', '/');
+                    plan.Wav.Add(new OpWav
+                    {
+                        Op = op, Structure = true, Final = place, Raison = f.StructProbleme,
+                        Original = Path.Combine(plan.DossierOriginauxStructure, f.Rel),
+                        Temp = Path.Combine(plan.Destination, Analyse.DossierInterne, "Fichiers réparés", relDest),
+                    });
+                }
+            }
             // ---- 7. Tags artiste / artiste de l'album / album mis en accord avec le rangement ----
             //  - majuscules (mots tout en minuscules) ;
             //  - même artiste/album écrit autrement que l'orthographe retenue (« Police » → « The Police ») ;
@@ -438,7 +459,7 @@ namespace RangeurMusique
                 var f = op.Fichier;
                 var g = f.Groupe;
                 bool wav = opsWav.ContainsKey(op);
-                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || (f.TagsRiffInfo && !wav) || (f.WavAReparer != null && !wav) || g == null || g.NePasToucher) continue;
+                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || (f.TagsRiffInfo && !wav) || f.TagsMkaBruts || (f.WavAReparer != null && !wav) || g == null || g.NePasToucher) continue;
                 if (op.Type == TypeOp.Ignore && op.Cible == null) continue;
                 void Ajouter(string champ, string[] avant, Func<string, string> voulu)
                 {
@@ -499,6 +520,8 @@ namespace RangeurMusique
         {
             var e = f.Ext.TrimStart('.').ToUpperInvariant();
             if (e == "AIF" || e == "AIFC") return "AIFF";
+            if (e == "OGA") return "OGG";
+            if (e == "DSF" || e == "DFF") return "DSD";
             if (e == "M4A" || e == "MP4")
             {
                 var sf = f.Groupe.Dossier.SousFormat?.ToUpperInvariant() ?? "";

@@ -15,7 +15,7 @@ namespace RangeurMusique
 
         public static readonly HashSet<string> ExtAudio = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { ".mp3", ".flac", ".m4a", ".m4b", ".mp4", ".aac", ".ogg", ".oga", ".opus", ".wma", ".wav", ".aif", ".aiff", ".aifc",
-          ".ape", ".wv", ".mpc", ".dsf", ".dff", ".mka", ".tta", ".alac", ".mp2" };
+          ".ape", ".wv", ".mpc", ".dsf", ".dff", ".mka", ".tta", ".alac", ".mp2", ".ofr", ".spx" };
 
         static readonly HashSet<string> Reserves = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9" };
@@ -107,7 +107,7 @@ namespace RangeurMusique
         static readonly Regex RxDisqueFin = new Regex(@"[\s\-_,:]*[\(\[\{]?\s*(?:CD|Disc|Disk|Disque|Disco|Vol(?:ume)?\.?\s*CD)\s*[-_.#]?\s*(\d{1,2})(?:\s*(?:of|sur|/)\s*\d{1,2})?\s*[\)\]\}]?\s*$", RegexOptions.IgnoreCase);
         static readonly Regex RxDisqueDebut = new Regex(@"^\s*[\(\[]?(?:CD|Disc|Disk|Disque)\s*[-_.#]?\s*(\d{1,2})[\)\]]?\s*(?:[-–:_]\s*|\s+)(.+)$", RegexOptions.IgnoreCase);
         static readonly Regex RxDossierDisque = new Regex(@"^\s*[\(\[]?(?:CD|Disc|Disk|Disque|Disco|Side|Face)\s*[-_.#]?\s*(\d{1,2}|[A-D])[\)\]]?\s*(?:\[[^\]]*\]|\([^\)]*\))?\s*$", RegexOptions.IgnoreCase);
-        static readonly Regex RxDossierFormat = new Regex(@"^\s*[\(\[]?(FLAC|MP3|M4A|AAC|ALAC|WAV|WAVE|AIFF?|OGG|OPUS|WMA|APE|WV|DSD|HI-?RES|24[\s\-]?BIT|16[\s\-]?BIT)(?:[\s\-_]*\d{2,3}(?:\s*kbps|k)?)?(?:[\s\-_]*(?:\d{2,3}(?:[.,]\d)?\s*k?hz|CBR|VBR|V0|V2))?[\)\]]?\s*$", RegexOptions.IgnoreCase);
+        static readonly Regex RxDossierFormat = new Regex(@"^\s*[\(\[]?(FLAC|MP3|M4A|AAC|ALAC|WAV|WAVE|AIFF?|OGG|OPUS|WMA|APE|WV|WAVPACK|TTA|MPC|OFR|MKA|DSD|DSF|DFF|SACD|HI-?RES|24[\s\-]?BIT|16[\s\-]?BIT)(?:[\s\-_]*\d{2,3}(?:\s*kbps|k)?)?(?:[\s\-_]*(?:\d{2,3}(?:[.,]\d)?\s*k?hz|CBR|VBR|V0|V2))?[\)\]]?\s*$", RegexOptions.IgnoreCase);
 
         /// <summary>Retire un repère de disque en fin ou début de nom d'album (« Let Go CD 1 », « Greatest Hits Disc 1 », « CD 2 - Acoustic Hits »).</summary>
         public static string RetirerDisque(string album, out int disque)
@@ -149,7 +149,7 @@ namespace RangeurMusique
 
         // ---------- Nettoyage des noms de dossiers ----------
 
-        static readonly Regex RxGroupeTechnique = new Regex(@"\s*[\[\(\{][^\]\)\}]*\b(flac|mp3|aac|m4a|alac|wav|ogg|opus|wma|ape|vbr|cbr|kbps|\d{3}\s*k|\d{3}|24\s*bit|16\s*bit|hi-?res|web|cd-?rip|vinyl-?rip|channel neo|torrent|lossless|v0|v2)\b[^\]\)\}]*[\]\)\}]", RegexOptions.IgnoreCase);
+        static readonly Regex RxGroupeTechnique = new Regex(@"\s*[\[\(\{][^\]\)\}]*\b(flac|mp3|aac|m4a|alac|wav|ogg|opus|wma|ape|wv|wavpack|tta|mpc|ofr|mka|dsd|dsf|dff|sacd|vbr|cbr|kbps|\d{3}\s*k|\d{3}|24\s*bit|16\s*bit|hi-?res|web|cd-?rip|vinyl-?rip|channel neo|torrent|lossless|v0|v2)\b[^\]\)\}]*[\]\)\}]", RegexOptions.IgnoreCase);
         static readonly Regex RxMotTechniqueFin = new Regex(@"(\s+|[\-_])(flac|mp3|aac|m4a|alac|wav|ogg|320|256|192|128|v0|vbr|cbr|lossless|web)\s*$", RegexOptions.IgnoreCase);
         static readonly Regex RxAnneeDebut = new Regex(@"^\s*[\[\(]?((?:19|20)\d{2})[\]\)]?\s*(?:[-–_.]\s*|\s+)(.+)$");
         static readonly Regex RxAnneeFin = new Regex(@"\s*[\[\(]((?:19|20)\d{2})(?:\s*[-–]\s*(?:19|20)?\d{2})?[\]\)]\s*$");
@@ -179,7 +179,7 @@ namespace RangeurMusique
         }
 
         static readonly System.Text.RegularExpressions.Regex RxFormatColle = new System.Text.RegularExpressions.Regex(@"(?<=[a-z0-9\)\]])(FLAC|MP3|WAV|AIFF|ALAC)$");
-        static readonly Regex RxMotFormat = new Regex(@"(?<![\w])(flac|mp3|wav|aiff?|alac|m4a|aac|ogg|wma|lossless|hi-?res|\d{2,3}\s*kbps|kbps|\d{2}\s*-?\s*bit|vbr|cbr|320|256|192)(?![\w])", RegexOptions.IgnoreCase);
+        static readonly Regex RxMotFormat = new Regex(@"(?<![\w])(flac|mp3|wav|aiff?|alac|m4a|aac|ogg|wma|wavpack|dsd|dsf|dff|sacd|lossless|hi-?res|\d{2,3}\s*kbps|kbps|\d{2}\s*-?\s*bit|vbr|cbr|320|256|192)(?![\w])", RegexOptions.IgnoreCase);
         /// <summary>Retire les mentions de format (« [FLAC] », « Mp3 320 », « DecideWAV ») d'un nom d'album.</summary>
         static readonly Regex RxEditionFin = new Regex(@"\s*[\(\[][^\)\]]*[\)\]]\s*$");
         /// <summary>Album sans la précision d'édition entre parenthèses / crochets à la fin (« Grand National (Bonus Disc) » → « Grand National »).</summary>

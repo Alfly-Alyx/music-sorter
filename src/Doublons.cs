@@ -107,7 +107,7 @@ namespace RangeurMusique
                 if (a.Length == 0 || t.Length == 0) continue;
                 // titre générique (« CDImage », « Track 1 ») ou répété dans un même dossier : non comparé
                 if (RxGenerique.IsMatch(t) || rep[f.DossierRel.ToLowerInvariant() + "\u0001" + t] >= 3) continue;
-                var k = a + "\u0001" + t;
+                var k = a + "\u0001" + t + (Qualite.EstDsd(f.Ext.ToLowerInvariant()) ? "\u0001dsd" : ""); // le DSD ne se compare pas au PCM : jamais doublon l'un de l'autre
                 if (!parCle.TryGetValue(k, out var l)) parCle[k] = l = new List<Fichier>();
                 l.Add(f);
             }

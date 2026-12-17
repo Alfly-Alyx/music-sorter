@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -21,6 +22,7 @@ namespace RangeurMusique
                 using (var st = Assembly.GetExecutingAssembly().GetManifestResourceStream(res))
                 using (var ms = new MemoryStream()) { st.CopyTo(ms); return Assembly.Load(ms.ToArray()); }
             };
+            try { Lecteurs.Enregistrer(); } catch { } // TTA, OptimFROG, DFF, Speex, FLAC dans Ogg
             if (args.Length > 0 && args[0] == "--cli") return Cli(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -58,6 +60,7 @@ namespace RangeurMusique
             if (a.Contains("--renommer")) reg.RenommerFichiers = true;
             { int k = Array.IndexOf(a, "--wav"); if (k > 0 && k + 1 < a.Length) { reg.ReparerWav = true; reg.DossierOriginauxWav = a[k + 1]; } }
             if (a.Contains("--flac")) reg.ConvertirFlac = true;
+            { int k = Array.IndexOf(a, "--structure"); if (k > 0 && k + 1 < a.Length) { reg.ReparerStructure = true; reg.DossierOriginauxStructure = a[k + 1]; } }
             { int k = Array.IndexOf(a, "--doublons"); if (k > 0 && k + 1 < a.Length) { reg.Doublons = true; reg.DossierDoublons = a[k + 1]; } }
             { int k = Array.IndexOf(a, "--qualites"); if (k > 0 && k + 1 < a.Length) Doublons.ChargerQualites(a[k + 1]); }
             if (a[1] == "testmb")
@@ -66,14 +69,62 @@ namespace RangeurMusique
                 File.WriteAllText(a[3], r == null ? "AUCUN" : $"{r.Album}|{r.Annee}|{r.Type}|titre={RechercheAlbum.TitrePropre(a[5], a[4])}");
                 return 0;
             }
+            if (a[1] == "structure" || a[1] == "flacstruct")
+            {
+                // --cli structure <dossier> <sortie> [<dossier de réparation>]
+                foreach (var f in Directory.GetFiles(a[2], "*", SearchOption.AllDirectories).Where(x => Structure.Gere(Path.GetExtension(x))).OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    Structure.Diag d;
+                    try { d = Structure.Analyser(f); } catch (Exception e) { sb.AppendLine(f + "\tERREUR D'ANALYSE " + e.GetType().Name + ": " + e.Message); continue; }
+                    sb.AppendLine(f + "\t" + (d.Problemes.Count == 0 ? "OK" : d.Texte + (d.Reparable ? "" : " — non réparable : " + d.PourquoiNon))
+                        + (d.Abimes.Count > 0 ? "\tSON : " + string.Join(" ; ", d.Abimes) : ""));
+                    if (d.Reparable && a.Length > 4)
+                    {
+                        var o = Path.Combine(a[4], Path.GetFileName(f));
+                        if (File.Exists(o)) File.Delete(o);
+                        try { Structure.Reparer(f, o); sb.AppendLine("  REPARE OK"); }
+                        catch (Exception e) { sb.AppendLine("  REPARATION : " + e.Message + (Environment.GetEnvironmentVariable("RANGEUR_PILE") != null ? "\n" + e.StackTrace : "")); }
+                    }
+                }
+                File.WriteAllText(a[3], sb.ToString());
+                return 0;
+            }
+            if (a[1] == "tagtest")
+            {
+                // copie chaque fichier dans <sortie>, lit les tags, écrit artiste/artiste album/album en MAJUSCULES, relit
+                Directory.CreateDirectory(a[4]);
+                foreach (var f in Directory.GetFiles(a[2]).OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    var c = Path.Combine(a[4], Path.GetFileName(f)); File.Copy(f, c, true);
+                    string L(string x) { using (var t = TagLib.File.Create(new LectureSeule(x), TagLib.ReadStyle.None)) return $"[{string.Join("/", t.Tag.Performers ?? new string[0])}|{string.Join("/", t.Tag.AlbumArtists ?? new string[0])}|{t.Tag.Album}|{t.Tag.Title}|{t.Tag.Track}] {t.TagTypesOnDisk}"; }
+                    try
+                    {
+                        var avant = L(c);
+                        string[] P, AA; string Al;
+                        using (var t = TagLib.File.Create(new LectureSeule(c), TagLib.ReadStyle.None)) { P = t.Tag.Performers ?? new string[0]; AA = t.Tag.AlbumArtists ?? new string[0]; Al = t.Tag.Album ?? ""; }
+                        var m = new List<(string, string[], string[])>();
+                        if (P.Length > 0) m.Add(("ARTISTE", P, P.Select(x => x.ToUpperInvariant()).ToArray()));
+                        if (AA.Length > 0) m.Add(("ARTISTE_ALBUM", AA, AA.Select(x => x.ToUpperInvariant()).ToArray()));
+                        if (Al.Length > 0) m.Add(("ALBUM", new[] { Al }, new[] { Al.ToUpperInvariant() }));
+                        Tags.Ecrire(c, m);
+                        sb.AppendLine($"{Path.GetFileName(f)}\tavant {avant}\tapres {L(c)}");
+                    }
+                    catch (Exception e) { sb.AppendLine($"{Path.GetFileName(f)}\tERREUR {e.GetType().Name}: {e.Message}"); }
+                }
+                File.WriteAllText(a[3], sb.ToString()); return 0;
+            }
             if (a[1] == "qualite")
             {
                 foreach (var f in Directory.GetFiles(a[2], "*", SearchOption.AllDirectories).OrderBy(x => x, StringComparer.Ordinal))
                 {
-                    var q = Qualite.Lire(f);
-                    string tit = "", art = "", aa = "";
-                    using (var t = TagLib.File.Create(new LectureSeule(f), TagLib.ReadStyle.None)) { tit = t.Tag.Title; art = string.Join("/", t.Tag.Performers); aa = string.Join("/", t.Tag.AlbumArtists); }
-                    sb.AppendLine($"{f}\t{q}\t{q.Duree:0.000}s\t{q.Frequence}Hz\t{tit}\t{art}\t{aa}");
+                    try
+                    {
+                        var q = Qualite.Lire(f);
+                        string tit = "", art = "", aa = "", alb = "";
+                        using (var t = TagLib.File.Create(new LectureSeule(f), TagLib.ReadStyle.None)) { tit = t.Tag.Title; art = string.Join("/", t.Tag.Performers ?? new string[0]); aa = string.Join("/", t.Tag.AlbumArtists ?? new string[0]); alb = t.Tag.Album; }
+                        sb.AppendLine($"{f}\t{q}\t{q.Duree:0.000}s\t{q.Frequence}Hz\t{tit}\t{art}\t{aa}\t{alb}");
+                    }
+                    catch (Exception e) { sb.AppendLine($"{f}\tERREUR {e.GetType().Name}: {e.Message}" + (Environment.GetEnvironmentVariable("RANGEUR_PILE") != null ? "\n" + e.StackTrace : "")); }
                 }
                 File.WriteAllText(a[3], sb.ToString()); return 0;
             }
@@ -114,7 +165,7 @@ namespace RangeurMusique
                 {
                     var b = Execution.Appliquer(plan, true, null, CancellationToken.None);
                     sb.AppendLine($"=== APPLIQUE : deplaces {b.Deplaces}, erreurs {b.Erreurs}, non touches (modifies) {b.IgnoresModifies}, dossiers vides supprimes {b.DossiersSupprimes}, crees {b.DossiersCrees}, tags corriges {b.TagsCorriges}, non corriges {b.TagsNonCorriges}");
-                    sb.AppendLine($"Fichiers avant {b.FichiersAvant}, apres {b.FichiersApres}, anomalies {b.Manquants}, wav reecrits {b.WavReecrits}, flac {b.WavFlac}, wav erreurs {b.WavErreurs}");
+                    sb.AppendLine($"Fichiers avant {b.FichiersAvant}, apres {b.FichiersApres}, anomalies {b.Manquants}, wav reecrits {b.WavReecrits}, flac {b.WavFlac}, wav erreurs {b.WavErreurs}, structure reparees {b.StructReparees}, structure erreurs {b.StructErreurs}");
                     sb.AppendLine("Journal : " + b.Journal);
                     foreach (var x in b.Lignes) sb.AppendLine("  " + x);
                 }
