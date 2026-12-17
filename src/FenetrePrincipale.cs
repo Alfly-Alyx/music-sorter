@@ -42,7 +42,7 @@ namespace RangeurMusique
 
         public FenetrePrincipale()
         {
-            Text = "Rangeur de musique " + Application.ProductVersion.Split('+')[0] + " — Artiste \\ Album";
+            Text = "Music Sorter " + Application.ProductVersion.Split('+')[0] + " — Artiste \\ Album";
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Size = new Size(1400, 860);

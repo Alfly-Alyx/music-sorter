@@ -47,7 +47,7 @@ namespace RangeurMusique
                 File.AppendAllText(fichier, txt, Encoding.UTF8);
             }
             catch { }
-            try { MessageBox.Show("Erreur inattendue (aucun fichier n'a été touché) :\n\n" + e?.Message + (fichier != null ? "\n\nDétail enregistré dans :\n" + fichier : ""), "Rangeur de musique", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            try { MessageBox.Show("Erreur inattendue (aucun fichier n'a été touché) :\n\n" + e?.Message + (fichier != null ? "\n\nDétail enregistré dans :\n" + fichier : ""), "Music Sorter", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             catch { }
         }
 

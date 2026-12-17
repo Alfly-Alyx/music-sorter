@@ -50,7 +50,7 @@ namespace RangeurMusique
         public static string Texte(Analyse a, Plan p)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("RANGEUR DE MUSIQUE — rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+            sb.AppendLine("MUSIC SORTER — rapport du " + DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
             sb.AppendLine("Bibliothèque : " + a.Racine);
             if (p != null) sb.AppendLine("Destination : " + p.Destination);
             sb.AppendLine();
