@@ -100,3 +100,6 @@ Mode ligne de commande pour les tests : `RangeurMusique.exe --cli simuler|appliq
 ## Nouveau en 1.8.1
 - Titres écrits avec l'album ou l'artiste devant (« 01 Pathologic 2 OST - Plague Awake Here ») : reconnus comme le même morceau que « Plague Awake Here » (albums en plusieurs formats, albums éclatés, doublons).
 - Plusieurs dossiers sous le même nom d'album : comparés deux à deux. Ceux qui ont les mêmes morceaux (ou des morceaux complémentaires) restent ensemble, ceux qui ont d'autres morceaux sous les mêmes numéros restent séparés, et deux exemplaires dans le même format ne vont jamais dans le même dossier.
+
+## Licence
+Code du Rangeur de musique : licence MIT (fichier `LICENSE`). Les composants tiers gardent leur propre licence (voir ci-dessus).
