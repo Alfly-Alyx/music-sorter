@@ -9,7 +9,7 @@ namespace RangeurMusique
 {
     public class Bilan
     {
-        public int WavReecrits, WavFlac, WavErreurs;
+        public int WavReecrits, WavFlac, WavErreurs, StructReparees, StructErreurs;
         public int Deplaces, Erreurs, IgnoresModifies, DossiersSupprimes, DossiersCrees, DossiersRenommes, TagsCorriges, TagsNonCorriges;
         public int FichiersAvant, FichiersApres, Manquants;
         public string Journal;
@@ -27,12 +27,13 @@ namespace RangeurMusique
             // ce qui sort (mis de côté, doublons) part d'abord, pour libérer les noms
             var ops = plan.Deplacements.OrderBy(o => o.MisDeCote ? 0 : 1).ToList();
             // numéros = ordre réel des déplacements : l'annulation les reprend exactement à l'envers
-            { int seq = 0; foreach (var o in ops) o.Id = ++seq; }
+            { int n0 = 0; foreach (var o in ops) o.Id = ++n0; }
             Directory.CreateDirectory(DossierJournaux(plan.Destination));
             b.Journal = Path.Combine(DossierJournaux(plan.Destination), "journal-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".tsv");
             var racines = new[] { plan.Racine, plan.Destination }.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (plan.DossierDoublons != null && ops.Any(o => o.Doublon)) racines.Add(plan.DossierDoublons);
-            if (plan.DossierOriginauxWav != null && plan.Wav.Count > 0 && !racines.Contains(plan.DossierOriginauxWav, StringComparer.OrdinalIgnoreCase)) racines.Add(plan.DossierOriginauxWav);
+            if (plan.DossierOriginauxWav != null && plan.Wav.Any(w => !w.Structure) && !racines.Contains(plan.DossierOriginauxWav, StringComparer.OrdinalIgnoreCase)) racines.Add(plan.DossierOriginauxWav);
+            if (plan.DossierOriginauxStructure != null && plan.Wav.Any(w => w.Structure) && !racines.Contains(plan.DossierOriginauxStructure, StringComparer.OrdinalIgnoreCase)) racines.Add(plan.DossierOriginauxStructure);
             b.FichiersAvant = Compter(racines);
 
             using (var j = new Journal(b.Journal))
@@ -59,9 +60,8 @@ namespace RangeurMusique
                         // les fichiers prévus dans ce dossier ont maintenant leur chemin avec la nouvelle casse
                         foreach (var op in plan.Ops)
                         {
-                            if (op.Cible == null) continue;
                             if (op.Source.StartsWith(ancien + Noms.Sep, StringComparison.Ordinal)) op.Source = nouveau + op.Source.Substring(ancien.Length);
-                            if (op.Cible.StartsWith(ancien + Noms.Sep, StringComparison.Ordinal)) op.Cible = nouveau + op.Cible.Substring(ancien.Length);
+                            if (op.Cible != null && op.Cible.StartsWith(ancien + Noms.Sep, StringComparison.Ordinal)) op.Cible = nouveau + op.Cible.Substring(ancien.Length);
                         }
                     }
                     catch (Exception ex) { b.Lignes.Add($"Dossier non renommé (laissé tel quel) : {ancien} — {ex.Message}"); }
@@ -124,6 +124,88 @@ namespace RangeurMusique
                     if (!fi.Exists || fi.Length != op.Taille) { b.Manquants++; b.Lignes.Add("ANOMALIE : introuvable ou taille différente à l'arrivée : " + op.Cible); }
                 }
 
+                // Fichiers à la structure abîmée : réécrits au propre AVANT les tags (TagLib écrit ensuite dans un fichier sain)
+                int seqR = ops.Count == 0 ? 0 : ops.Max(o => o.Id);
+                var deplacesW = new HashSet<Operation>(faits);
+                void Remplacer(List<OpWav> liste)
+                {
+                    int k = 0;
+                    foreach (var w in liste)
+                    {
+                        string quoi = w.Structure ? "Fichier" : "WAV";
+                        if (stop.IsCancellationRequested) { b.Lignes.Add($"Arrêt demandé : le reste des {quoi} n'a pas été traité."); break; }
+                        progres?.Report((w.Structure ? "Réparation de la structure des fichiers " : w.Flac ? "Conversion en FLAC " : "Réparation des tags WAV ") + $"{++k} / {liste.Count}");
+                        var op = w.Op;
+                        if (op.Type == TypeOp.Deplacer && !deplacesW.Contains(op)) continue;
+                        var place = op.Type == TypeOp.Deplacer ? op.Cible : op.Source;
+                        // chemin actuel (un dossier a pu changer de casse depuis la simulation)
+                        w.Final = w.Flac ? Path.ChangeExtension(place, ".flac") : place;
+                        try
+                        {
+                            var fi = new FileInfo(place);
+                            if (!fi.Exists || fi.Length != op.Taille || fi.LastWriteTimeUtc != op.Modif)
+                            { Erreur(w); b.Lignes.Add($"{quoi} non traité (changé depuis la simulation) : " + place); continue; }
+                            if (File.Exists(w.Original) || (w.Final != place && File.Exists(w.Final)))
+                            { Erreur(w); b.Lignes.Add($"{quoi} non traité (un fichier porte déjà le nom prévu) : " + place); continue; }
+                            var temp = w.Temp;
+                            for (int n = 2; File.Exists(temp); n++) temp = Path.Combine(Path.GetDirectoryName(w.Temp), Path.GetFileNameWithoutExtension(w.Temp) + " (" + n + ")" + Path.GetExtension(w.Temp));
+                            Directory.CreateDirectory(Path.GetDirectoryName(temp));
+                            j.Ecrire(w.Structure ? "STRUCTURE_REPAREE" : w.Flac ? "FLAC_ECRIT" : "WAV_ECRIT", place, temp);
+                            try
+                            {
+                                if (w.Structure) Structure.Reparer(place, temp);
+                                else if (w.Flac) Wav.VersFlac(place, temp, w.Imposees, w.Repli);
+                                else Wav.Reecrire(place, temp, w.Imposees, w.Repli);
+                            }
+                            catch { try { if (File.Exists(temp)) File.Delete(temp); } catch { } throw; }
+                            var tailleNouveau = new FileInfo(temp).Length;
+                            // 1. l'original part (copie vérifiée si autre disque)
+                            foreach (var d in DossiersACreer(Path.GetDirectoryName(w.Original))) { Directory.CreateDirectory(d); j.Ecrire("DOSSIER_CREE", d); b.DossiersCrees++; }
+                            w.IdSortie = ++seqR;
+                            j.Ecrire("DEBUT", w.IdSortie.ToString(), place, w.Original, op.Taille.ToString());
+                            Deplacer(place, w.Original, op.Taille);
+                            j.Ecrire("OK", w.IdSortie.ToString());
+                            // 2. le nouveau fichier prend la place
+                            w.IdEntree = ++seqR;
+                            try
+                            {
+                                j.Ecrire("DEBUT", w.IdEntree.ToString(), temp, w.Final, tailleNouveau.ToString());
+                                Deplacer(temp, w.Final, tailleNouveau);
+                                j.Ecrire("OK", w.IdEntree.ToString());
+                            }
+                            catch (Exception e2)
+                            {
+                                j.Ecrire("ERREUR", w.IdEntree.ToString(), e2.Message);
+                                // l'original revient à sa place
+                                j.Ecrire("DEBUT", (++seqR).ToString(), w.Original, place, op.Taille.ToString());
+                                Deplacer(w.Original, place, op.Taille);
+                                j.Ecrire("OK", seqR.ToString());
+                                throw;
+                            }
+                            w.Fait = true;
+                            if (w.Structure)
+                            {
+                                b.StructReparees++;
+                                // les corrections de tags prévues s'appliquent au fichier réparé
+                                var nf = new FileInfo(w.Final); op.Taille = nf.Length; op.Modif = nf.LastWriteTimeUtc;
+                            }
+                            else if (w.Flac) b.WavFlac++; else b.WavReecrits++;
+                        }
+                        catch (Exception e)
+                        {
+                            w.Erreur = e.Message; Erreur(w);
+                            j.Ecrire(w.Structure ? "ERREUR_STRUCTURE" : "ERREUR_WAV", place, e.Message);
+                            b.Lignes.Add($"{quoi} non traité (original laissé à sa place) : {place} — {e.Message}");
+                        }
+                    }
+                }
+                void Erreur(OpWav w) { if (w.Structure) b.StructErreurs++; else b.WavErreurs++; }
+                if (!stop.IsCancellationRequested && plan.Wav.Any(w => w.Structure))
+                {
+                    if (plan.DossierOriginauxStructure != null) j.Ecrire("#OriginauxStructure", plan.DossierOriginauxStructure);
+                    Remplacer(plan.Wav.Where(w => w.Structure).ToList());
+                }
+
                 // Majuscules dans les tags : seulement la casse, seulement si le fichier n'a pas changé depuis la simulation
                 if (!stop.IsCancellationRequested)
                 {
@@ -155,66 +237,12 @@ namespace RangeurMusique
                         }
                     }
                 }
-                // WAV : nouveau fichier écrit et vérifié dans _RangeurMusique, l'original part dans le dossier des originaux, le nouveau prend la place
-                if (!stop.IsCancellationRequested && plan.Wav.Count > 0)
+                // WAV (tags réparés / FLAC) et FLAC réparés : nouveau fichier écrit et vérifié dans _RangeurMusique,
+                // l'original part dans le dossier des originaux, le nouveau prend la place
+                if (!stop.IsCancellationRequested && plan.Wav.Any(w => !w.Structure))
                 {
-                    var deplaces = new HashSet<Operation>(faits);
-                    int seq = ops.Count == 0 ? 0 : ops.Max(o => o.Id), k = 0;
                     if (plan.DossierOriginauxWav != null) j.Ecrire("#OriginauxWav", plan.DossierOriginauxWav);
-                    foreach (var w in plan.Wav)
-                    {
-                        if (stop.IsCancellationRequested) { b.Lignes.Add("Arrêt demandé : le reste des WAV n'a pas été traité."); break; }
-                        progres?.Report((w.Flac ? "Conversion en FLAC " : "Réparation des tags WAV ") + $"{++k} / {plan.Wav.Count}");
-                        var op = w.Op;
-                        if (op.Type == TypeOp.Deplacer && !deplaces.Contains(op)) continue;
-                        var place = op.Type == TypeOp.Deplacer ? op.Cible : op.Source;
-                        try
-                        {
-                            var fi = new FileInfo(place);
-                            if (!fi.Exists || fi.Length != op.Taille || fi.LastWriteTimeUtc != op.Modif)
-                            { b.WavErreurs++; b.Lignes.Add("WAV non traité (changé depuis la simulation) : " + place); continue; }
-                            if (File.Exists(w.Original) || (w.Final != place && File.Exists(w.Final)))
-                            { b.WavErreurs++; b.Lignes.Add("WAV non traité (un fichier porte déjà le nom prévu) : " + place); continue; }
-                            var temp = w.Temp;
-                            for (int n = 2; File.Exists(temp); n++) temp = Path.Combine(Path.GetDirectoryName(w.Temp), Path.GetFileNameWithoutExtension(w.Temp) + " (" + n + ")" + Path.GetExtension(w.Temp));
-                            Directory.CreateDirectory(Path.GetDirectoryName(temp));
-                            j.Ecrire(w.Flac ? "FLAC_ECRIT" : "WAV_ECRIT", place, temp);
-                            try { if (w.Flac) Wav.VersFlac(place, temp, w.Imposees, w.Repli); else Wav.Reecrire(place, temp, w.Imposees, w.Repli); }
-                            catch { try { if (File.Exists(temp)) File.Delete(temp); } catch { } throw; }
-                            var tailleNouveau = new FileInfo(temp).Length;
-                            // 1. l'original part (copie vérifiée si autre disque)
-                            foreach (var d in DossiersACreer(Path.GetDirectoryName(w.Original))) { Directory.CreateDirectory(d); j.Ecrire("DOSSIER_CREE", d); b.DossiersCrees++; }
-                            w.IdSortie = ++seq;
-                            j.Ecrire("DEBUT", w.IdSortie.ToString(), place, w.Original, op.Taille.ToString());
-                            Deplacer(place, w.Original, op.Taille);
-                            j.Ecrire("OK", w.IdSortie.ToString());
-                            // 2. le nouveau fichier prend la place
-                            w.IdEntree = ++seq;
-                            try
-                            {
-                                j.Ecrire("DEBUT", w.IdEntree.ToString(), temp, w.Final, tailleNouveau.ToString());
-                                Deplacer(temp, w.Final, tailleNouveau);
-                                j.Ecrire("OK", w.IdEntree.ToString());
-                            }
-                            catch (Exception e2)
-                            {
-                                j.Ecrire("ERREUR", w.IdEntree.ToString(), e2.Message);
-                                // l'original revient à sa place
-                                j.Ecrire("DEBUT", (++seq).ToString(), w.Original, place, op.Taille.ToString());
-                                Deplacer(w.Original, place, op.Taille);
-                                j.Ecrire("OK", seq.ToString());
-                                throw;
-                            }
-                            w.Fait = true;
-                            if (w.Flac) b.WavFlac++; else b.WavReecrits++;
-                        }
-                        catch (Exception e)
-                        {
-                            w.Erreur = e.Message; b.WavErreurs++;
-                            j.Ecrire("ERREUR_WAV", place, e.Message);
-                            b.Lignes.Add($"WAV non traité (original laissé à sa place) : {place} — {e.Message}");
-                        }
-                    }
+                    Remplacer(plan.Wav.Where(w => !w.Structure).ToList());
                 }
                 j.Ecrire("FIN", DateTime.Now.ToString("s"));
             }

@@ -23,7 +23,11 @@ namespace RangeurMusique
         public string[] TagPerformersBruts, TagAlbumArtistsBruts; // valeurs exactes, pour la correction des majuscules
         public string TagAlbumBrut;
         public bool TagsRiffInfo;    // WAV à tags RIFF INFO seulement : lus, jamais réécrits par TagLib
+        public bool TagsMkaBruts;    // MKA dont les tags sans niveau (ffmpeg) sont relus à la main : jamais réécrits par TagLib
         public string WavAReparer;   // WAV : ce que la réparation des tags changerait (null = rien)
+        public string StructProbleme;  // défauts de structure réparables trouvés (null = sain)
+        public bool StructReparable;
+        public string StructAbime;     // son abîmé ou défaut non réparable (signalé seulement)
         public bool WavPcm;          // WAV PCM 16/24 bits (convertible en FLAC)
 
         // Nom de fichier
@@ -119,6 +123,7 @@ namespace RangeurMusique
     {
         public Operation Op;
         public bool Flac;
+        public bool Structure;      // fichier dont la structure est réparée (pas un WAV aux tags réparés)
         public string Raison;
         public Wav.Valeurs Imposees, Repli;
         public string Original;     // où part le WAV d'origine
@@ -140,6 +145,7 @@ namespace RangeurMusique
         public List<string> DossiersVidesExistants = new List<string>(); // dossiers déjà vides avant le rangement (supprimés si l'option est cochée)
         public List<ModifTag> Tags = new List<ModifTag>();
         public List<OpWav> Wav = new List<OpWav>();
+        public string DossierOriginauxStructure;
         public string DossierOriginauxWav; // majuscules corrigées dans les tags (artiste, artiste de l'album, album)
         public IEnumerable<Operation> Deplacements => Ops.Where(o => o.Type == TypeOp.Deplacer);
     }

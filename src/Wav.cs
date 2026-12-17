@@ -136,7 +136,7 @@ namespace RangeurMusique
                     }
                 }
             }
-            foreach (var kv in l.InfoBrut)
+            foreach (var kv in l?.InfoBrut ?? new List<KeyValuePair<string, byte[]>>())
             {
                 var t = Texte(kv.Value);
                 if (t == null) continue;
@@ -473,6 +473,9 @@ namespace RangeurMusique
         }
 
         /// <summary>Champs Vorbis du FLAC : toutes les trames texte de la zone ID3 fusionnée, puis les champs INFO qu'elle n'a pas.</summary>
+        /// <summary>Champs Vorbis correspondant aux trames d'un tag ID3v2 (texte, commentaires, paroles, liens).</summary>
+        public static List<KeyValuePair<string, string>> ChampsDepuisId3(TagLib.Id3v2.Tag t) => ChampsFlac(t, null);
+
         static List<KeyValuePair<string, string>> ChampsFlac(TagLib.Id3v2.Tag t, Lecture l)
         {
             var r = new List<KeyValuePair<string, string>>();
@@ -504,7 +507,7 @@ namespace RangeurMusique
                 if (fr is TagLib.Id3v2.UnsynchronisedLyricsFrame ly) { Aj("LYRICS", ly.Text); continue; }
                 if (fr is TagLib.Id3v2.UrlLinkFrame ul) { foreach (var v in ul.Text ?? new string[0]) Aj(id == "WXXX" ? "WEBSITE" : id, v); continue; }
             }
-            foreach (var kv in l.InfoBrut)
+            foreach (var kv in l?.InfoBrut ?? new List<KeyValuePair<string, byte[]>>())
             {
                 if (InfoDejaRepris.Contains(kv.Key)) continue;
                 var n = InfoVorbis.TryGetValue(kv.Key, out var nn) ? nn : kv.Key;

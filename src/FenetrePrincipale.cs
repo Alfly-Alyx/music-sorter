@@ -14,8 +14,9 @@ namespace RangeurMusique
     public class FenetrePrincipale : Form
     {
         TextBox txtSource, txtDest;
-        CheckBox chkRenommer, chkZeros, chkDisques, chkVides, chkDoublons, chkWav, chkFlac;
+        CheckBox chkRenommer, chkZeros, chkDisques, chkVides, chkDoublons, chkWav, chkFlac, chkStructure;
         static string DossierOriginauxDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "WAV d'origine");
+        static string DossierOriginauxStructureDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Fichiers d'origine");
         static string DossierDoublonsDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Doublons musique");
         Button btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, btnStop;
         Label lblEtat; ProgressBar barre;
@@ -94,7 +95,8 @@ namespace RangeurMusique
             chkDoublons = new CheckBox { Text = "Doublons de moindre qualité → Bureau\\Doublons musique (copie MP3 gardée pour l'autoradio)", AutoSize = true, Checked = true };
             chkWav = new CheckBox { Text = "WAV : réunir les tags des deux zones (INFO et ID3) et les réécrire proprement (WAV d'origine → Bureau\\WAV d'origine)", AutoSize = true, Checked = true };
             chkFlac = new CheckBox { Text = "Convertir les WAV en FLAC (son identique vérifié, tags et pochette repris ; WAV d'origine → Bureau\\WAV d'origine)", AutoSize = true };
-            foreach (var c in new[] { chkDisques, chkZeros, chkRenommer, chkVides, chkDoublons, chkWav, chkFlac }) { c.CheckedChanged += (s, e) => { simulationAJour = false; MajBoutons(); }; opts.Controls.Add(c); }
+            chkStructure = new CheckBox { Text = "Contrôler la structure de tous les fichiers audio et réparer sans toucher au son (originaux → Bureau\\Fichiers d'origine ; analyse plus longue)", AutoSize = true, Checked = true };
+            foreach (var c in new[] { chkDisques, chkZeros, chkRenommer, chkVides, chkDoublons, chkWav, chkFlac, chkStructure }) { c.CheckedChanged += (s, e) => { simulationAJour = false; MajBoutons(); }; opts.Controls.Add(c); }
             haut.Controls.Add(opts, 1, 3);
 
             var boutons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 4, 0, 4) };
@@ -211,7 +213,7 @@ namespace RangeurMusique
             var barreS = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
             lblSimu = new Label { AutoSize = true, MaximumSize = new Size(1300, 0), Text = "Pas encore de simulation. Clique sur « 2. Simuler » : rien n'est touché.", Margin = new Padding(0, 6, 20, 6) };
             cmbSimuFiltre = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
-            cmbSimuFiltre.Items.AddRange(new object[] { "Déplacements prévus", "Nom déjà pris à l'arrivée (laissés en place)", "Doublons identiques (laissés en place)", "Laissés en place", "Déjà en place", "Tout", "Tags artiste/album corrigés", "WAV réparés / convertis en FLAC" });
+            cmbSimuFiltre.Items.AddRange(new object[] { "Déplacements prévus", "Nom déjà pris à l'arrivée (laissés en place)", "Doublons identiques (laissés en place)", "Laissés en place", "Déjà en place", "Tout", "Tags artiste/album corrigés", "WAV réparés / convertis en FLAC", "Structure réparée", "Son abîmé (signalé)" });
             cmbSimuFiltre.SelectedIndex = 0;
             cmbSimuFiltre.SelectedIndexChanged += (s, e) => RemplirOps();
             barreS.Controls.Add(lblSimu);
@@ -230,12 +232,13 @@ namespace RangeurMusique
                 var o = opsAffichees[e.ItemIndex];
                 var act = o.Doublon ? "Doublon → Bureau" : o.MisDeCote ? "Mettre de côté" : o.Type == TypeOp.Deplacer ? "Déplacer" : o.Type == TypeOp.DejaEnPlace ? "Déjà en place" : o.Type == TypeOp.DoublonIdentique ? "Doublon identique" : "Laissé en place";
                 var wv = plan.Wav.FirstOrDefault(x => x.Op == o);
-                if (wv != null) act += wv.Flac ? " + FLAC" : " + tags WAV";
+                foreach (var x in plan.Wav.Where(x => x.Op == o)) act += x.Structure ? " + réparation" : x.Flac ? " + FLAC" : " + tags WAV";
                 var it = new ListViewItem(act);
                 it.SubItems.Add(Rapport.Rel(plan.Racine, o.Source));
                 it.SubItems.Add(o.Cible == null || o.Type != TypeOp.Deplacer ? "" : Rapport.Rel(plan.Destination, o.Cible));
                 var tags = plan.Tags.Where(t => t.Op == o).Select(t => $"tag {Rapport.NomChamp(t.Champ)} : « {t.AvantTexte} » → « {t.ApresTexte} »").ToList();
-                if (wv != null) tags.Add((wv.Flac ? "FLAC : " : "WAV : ") + wv.Raison);
+                foreach (var x in plan.Wav.Where(x => x.Op == o)) tags.Add((x.Structure ? "structure : " : x.Flac ? "FLAC : " : "WAV : ") + x.Raison);
+                if (o.Fichier?.StructAbime != null) tags.Add("SON ABÎMÉ : " + o.Fichier.StructAbime);
                 it.SubItems.Add(string.Join(" ; ", new[] { o.Raison }.Concat(tags).Where(x => !string.IsNullOrEmpty(x))));
                 e.Item = it;
             };
@@ -249,7 +252,8 @@ namespace RangeurMusique
         // =============== Actions ===============
 
         Reglages LireReglagesUI() => new Reglages { RenommerFichiers = chkRenommer.Checked, RetirerZeros = chkZeros.Checked, SousDossiersDisques = chkDisques.Checked, SupprimerDossiersVides = chkVides.Checked, Doublons = chkDoublons.Checked, DossierDoublons = DossierDoublonsDefaut,
-            ReparerWav = chkWav.Checked, ConvertirFlac = chkFlac.Checked, DossierOriginauxWav = DossierOriginauxDefaut };
+            ReparerWav = chkWav.Checked, ConvertirFlac = chkFlac.Checked, DossierOriginauxWav = DossierOriginauxDefaut,
+            ReparerStructure = chkStructure.Checked, DossierOriginauxStructure = DossierOriginauxStructureDefaut };
 
         async void Analyser()
         {
@@ -295,6 +299,11 @@ namespace RangeurMusique
             analyse.Reglages.SupprimerDossiersVides = reg.SupprimerDossiersVides;
             analyse.Reglages.Doublons = reg.Doublons;
             analyse.Reglages.DossierDoublons = reg.DossierDoublons;
+            analyse.Reglages.ReparerStructure = reg.ReparerStructure && analyse.StructureLue;
+            analyse.Reglages.ReparerWav = reg.ReparerWav && analyse.WavLus;
+            analyse.Reglages.ConvertirFlac = reg.ConvertirFlac && analyse.WavLus;
+            if ((reg.ReparerStructure && !analyse.StructureLue) || ((reg.ReparerWav || reg.ConvertirFlac) && !analyse.WavLus))
+                MessageBox.Show(this, "Une case cochée après l'analyse (structure des fichiers ou WAV) ne compte qu'après une nouvelle analyse : relance « 1. Analyser » pour en profiter.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             var dest = txtDest.Text.Trim();
             if (dest.Length > 0 && !Directory.Exists(dest)) { MessageBox.Show(this, "Le dossier de destination n'existe pas.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Plan p = null;
@@ -373,8 +382,10 @@ namespace RangeurMusique
             if (rangement && b.WavReecrits > 0) sb.AppendLine($"{b.WavReecrits} WAV : tags réparés (les originaux sont dans Bureau\\WAV d'origine).");
             if (rangement && b.WavFlac > 0) sb.AppendLine($"{b.WavFlac} WAV convertis en FLAC, son vérifié identique (les WAV d'origine sont dans Bureau\\WAV d'origine).");
             if (rangement && b.WavErreurs > 0) sb.AppendLine($"{b.WavErreurs} WAV non traités, laissés tels quels (voir détail).");
-            int crees = b.WavReecrits + b.WavFlac;
-            if (rangement) sb.AppendLine($"\nVérification : {b.FichiersAvant} fichiers avant, {b.FichiersApres} après" + (crees > 0 ? $" (dont {crees} nouveaux fichiers WAV/FLAC, originaux gardés)" : "") + (b.FichiersAvant + crees == b.FichiersApres ? " : aucun fichier perdu." : " : ÉCART, voir le journal."));
+            if (rangement && b.StructReparees > 0) sb.AppendLine($"{b.StructReparees} fichiers à la structure abîmée réécrits au propre, son vérifié identique (les originaux sont dans Bureau\\Fichiers d'origine).");
+            if (rangement && b.StructErreurs > 0) sb.AppendLine($"{b.StructErreurs} fichiers à la structure abîmée non réparés, laissés tels quels (voir détail).");
+            int crees = b.WavReecrits + b.WavFlac + b.StructReparees;
+            if (rangement) sb.AppendLine($"\nVérification : {b.FichiersAvant} fichiers avant, {b.FichiersApres} après" + (crees > 0 ? $" (dont {crees} fichiers réécrits, originaux gardés)" : "") + (b.FichiersAvant + crees == b.FichiersApres ? " : aucun fichier perdu." : " : ÉCART, voir le journal."));
             sb.AppendLine(b.Manquants == 0 ? "Chaque fichier déplacé a été retrouvé à l'arrivée avec la même taille." : $"ANOMALIES : {b.Manquants} (voir détail).");
             sb.AppendLine("\nJournal : " + b.Journal);
             if (b.Lignes.Count > 0) sb.AppendLine("\n" + string.Join("\n", b.Lignes.Take(15)) + (b.Lignes.Count > 15 ? $"\n… ({b.Lignes.Count - 15} autres, voir le journal)" : ""));
@@ -407,7 +418,7 @@ namespace RangeurMusique
             finally { barre.Visible = false; btnStop.Enabled = false; ActiverTout(true); MajBoutons(); }
         }
 
-        void ActiverTout(bool on) { foreach (var b in new Control[] { btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, txtSource, txtDest, chkDisques, chkZeros, chkRenommer, chkVides, chkDoublons, chkWav, chkFlac, grille, panChoix }) b.Enabled = on; }
+        void ActiverTout(bool on) { foreach (var b in new Control[] { btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, txtSource, txtDest, chkDisques, chkZeros, chkRenommer, chkVides, chkDoublons, chkWav, chkFlac, chkStructure, grille, panChoix }) b.Enabled = on; }
 
         void MajBoutons()
         {
@@ -558,7 +569,9 @@ namespace RangeurMusique
                     case 3: l = l.Where(o => o.Type == TypeOp.Ignore); break;
                     case 4: l = l.Where(o => o.Type == TypeOp.DejaEnPlace); break;
                     case 6: { var avecTags = new HashSet<Operation>(plan.Tags.Select(t => t.Op)); l = l.Where(avecTags.Contains); break; }
-                    case 7: { var w = new HashSet<Operation>(plan.Wav.Select(x => x.Op)); l = l.Where(w.Contains); break; }
+                    case 7: { var w = new HashSet<Operation>(plan.Wav.Where(x => !x.Structure).Select(x => x.Op)); l = l.Where(w.Contains); break; }
+                    case 8: { var w = new HashSet<Operation>(plan.Wav.Where(x => x.Structure).Select(x => x.Op)); l = l.Where(w.Contains); break; }
+                    case 9: l = l.Where(o => o.Fichier?.StructAbime != null); break;
                 }
                 opsAffichees = l.ToList();
             }
@@ -625,6 +638,7 @@ namespace RangeurMusique
                     else if (k == "doublons") chkDoublons.Checked = v == "1";
                     else if (k == "wav") chkWav.Checked = v == "1";
                     else if (k == "flac") chkFlac.Checked = v == "1";
+                    else if (k == "structure") chkStructure.Checked = v == "1";
                 }
             }
             catch { }
@@ -637,7 +651,7 @@ namespace RangeurMusique
                 Directory.CreateDirectory(Path.GetDirectoryName(fichierReglages));
                 File.WriteAllLines(fichierReglages, new[] { "source=" + txtSource.Text, "dest=" + txtDest.Text, "renommer=" + (chkRenommer.Checked ? "1" : "0"), "zeros=" + (chkZeros.Checked ? "1" : "0"),
                     "disques=" + (chkDisques.Checked ? "1" : "0"), "vides=" + (chkVides.Checked ? "1" : "0"), "doublons=" + (chkDoublons.Checked ? "1" : "0"),
-                    "wav=" + (chkWav.Checked ? "1" : "0"), "flac=" + (chkFlac.Checked ? "1" : "0") }, Encoding.UTF8);
+                    "wav=" + (chkWav.Checked ? "1" : "0"), "flac=" + (chkFlac.Checked ? "1" : "0"), "structure=" + (chkStructure.Checked ? "1" : "0") }, Encoding.UTF8);
             }
             catch { }
         }

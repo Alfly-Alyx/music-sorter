@@ -18,6 +18,8 @@ namespace RangeurMusique
         public string DossierDoublons;          // ex. Bureau\Doublons musique
         public bool ReparerWav = false;         // WAV : tags des deux zones (INFO, ID3) réunis et réécrits proprement (coché dans la fenêtre)
         public bool ConvertirFlac = false;      // WAV convertis en FLAC (son identique vérifié) ; décoché par défaut
+        public bool ReparerStructure = false;   // structure des fichiers contrôlée (tous formats) et réparée sans toucher au son (coché dans la fenêtre)
+        public string DossierOriginauxStructure; // ex. Bureau\Fichiers d'origine
         public string DossierOriginauxWav;      // ex. Bureau\WAV d'origine : les WAV d'origine y sont rangés (annulable)
     }
 
@@ -31,7 +33,9 @@ namespace RangeurMusique
         public List<string> Erreurs = new List<string>();
         public Dictionary<string, InfoDossier> Dossiers = new Dictionary<string, InfoDossier>(StringComparer.OrdinalIgnoreCase);
 
-        public Analyse(string racine, Reglages r) { Racine = Path.GetFullPath(racine).TrimEnd('\\', '/'); Reglages = r; }
+        public Analyse(string racine, Reglages r) { Racine = Path.GetFullPath(racine).TrimEnd('\\', '/'); Reglages = r; StructureLue = r.ReparerStructure; WavLus = r.ReparerWav || r.ConvertirFlac; }
+        /// <summary>Ce que l'analyse a lu (les cases cochées après coup ne peuvent servir qu'après une nouvelle analyse).</summary>
+        public readonly bool StructureLue, WavLus;
 
         public void Executer(IProgress<string> progres, CancellationToken stop)
         {
@@ -44,6 +48,7 @@ namespace RangeurMusique
                 if (++i % 50 == 0) progres?.Report($"Lecture des tags : {i} / {nAudio}");
                 LireTags(f);
                 if ((Reglages.ReparerWav || Reglages.ConvertirFlac) && f.Ext == ".wav") LireWav(f);
+                if (Reglages.ReparerStructure && Structure.Gere(f.Ext)) LireStructure(f);
                 Noms.LireNomFichier(Path.GetFileNameWithoutExtension(f.Nom), out f.NomPiste, out f.NomArtiste, out f.NomTitre);
             }
             progres?.Report("Regroupement par album…");
@@ -186,6 +191,30 @@ namespace RangeurMusique
                         }
                     }
                     catch { }
+                    // MKA écrits par ffmpeg (tags sans niveau) : TagLib prend ARTIST pour l'artiste de l'album et ignore ALBUM → on relit les champs bruts
+                    try
+                    {
+                        if ((t.TagTypesOnDisk & TagLib.TagTypes.Matroska) != 0 && t.GetTag(TagLib.TagTypes.Matroska) is TagLib.Matroska.Tag mk && f.TagArtiste == null)
+                        {
+                            string brut(string cle) { var v = mk.Get(cle, null, true); return v == null || v.Length == 0 ? null : Propre(string.Join("/", v)); }
+                            var art = brut("ARTIST"); var alb = brut("ALBUM"); var aa = brut("ALBUM_ARTIST") ?? brut("ALBUMARTIST");
+                            if (art != null) { f.TagArtiste = art; f.TagPerformersBruts = new[] { art }; f.TagArtisteAlbum = aa; f.TagAlbumArtistsBruts = aa == null ? new string[0] : new[] { aa }; }
+                            if (alb != null && f.TagAlbum == null) { f.TagAlbum = alb; f.TagAlbumBrut = alb; }
+                            f.TagsMkaBruts = true; // non réécrits par le logiciel : TagLib les remettrait autrement
+                        }
+                    }
+                    catch { }
+                    // APE (WavPack, Monkey's, Musepack…) : « ALBUM ARTIST » est lu par TagLib, mais ffmpeg et d'autres écrivent « album_artist » ou « ALBUMARTIST »
+                    try
+                    {
+                        if (f.TagArtisteAlbum == null && (t.TagTypesOnDisk & TagLib.TagTypes.Ape) != 0 && t.GetTag(TagLib.TagTypes.Ape) is TagLib.Ape.Tag ape)
+                            foreach (var cle in new[] { "ALBUMARTIST", "album_artist", "ALBUM_ARTIST" })
+                            {
+                                var it = ape.GetItem(cle);
+                                if (it != null && Propre(it.ToString()) is string v) { f.TagArtisteAlbum = v; break; }
+                            }
+                    }
+                    catch { }
                 }
                 // « artiste de l'album » qui n'est que le nom de l'album (« Last Train Home (Original Soundtrack) ») : ce n'est pas un artiste, on l'ignore
                 // (pas quand l'artiste lui-même porte ce nom : « Chopin / Chopin »)
@@ -197,6 +226,19 @@ namespace RangeurMusique
 
         /// <summary>WAV : les deux zones de tags lues en entier (toutes les versions ID3 empilées par le logiciel de tags, la zone INFO,
         /// les anciens ID3 cachés). Si le fichier doit être réparé, le rangement se fait sur les valeurs qui seront écrites.</summary>
+        void LireStructure(Fichier f)
+        {
+            try
+            {
+                var d = Structure.Analyser(f.Chemin);
+                if (d == null) return;
+                if (d.Problemes.Count > 0) { f.StructProbleme = d.Texte; f.StructReparable = d.Reparable; }
+                var ab = d.TexteAbimes;
+                if (ab.Length > 0) f.StructAbime = ab;
+            }
+            catch (Exception e) { f.StructAbime = "structure illisible (" + e.Message + ")"; }
+        }
+
         void LireWav(Fichier f)
         {
             try
@@ -490,7 +532,7 @@ namespace RangeurMusique
         static readonly HashSet<string> MotsVides = new HashSet<string> { "the", "le", "la", "les", "a", "an", "of", "de", "du", "des", "and", "et",
             "ost", "soundtrack", "original", "officiel", "official", "game", "video", "music", "musique", "score", "motion", "picture",
             "deluxe", "edition", "version", "remastered", "album", "cd", "disc", "disque", "flac", "mp3", "wav", "aiff", "m4a", "alac", "aac",
-            "kbps", "320", "320kbps", "24bit", "16bit", "vinyl", "hires", "vbr", "cbr" };
+            "kbps", "320", "320kbps", "24bit", "16bit", "vinyl", "hires", "vbr", "cbr", "ogg", "wma", "dsd", "dsf", "dff", "sacd", "wavpack" };
         static readonly Dictionary<string, string> Nombres = new Dictionary<string, string> { { "one", "1" }, { "two", "2" }, { "three", "3" }, { "four", "4" }, { "five", "5" }, { "un", "1" }, { "deux", "2" }, { "trois", "3" } };
         static HashSet<string> MotsSignificatifs(string x)
         {
@@ -792,7 +834,8 @@ namespace RangeurMusique
     /// <summary>Qualité audio d'un fichier, pour garder la meilleure de deux versions du même morceau.</summary>
     public static class Qualite
     {
-        static readonly string[] ExtSansPerte = { ".flac", ".wav", ".aif", ".aiff", ".aifc", ".ape", ".wv" };
+        static readonly string[] ExtSansPerte = { ".flac", ".wav", ".aif", ".aiff", ".aifc", ".ape", ".wv", ".tta", ".ofr", ".dsf", ".dff" };
+        public static bool EstDsd(string ext) => ext == ".dsf" || ext == ".dff";
         public class Info { public bool SansPerte; public int Bits; public int Debit; public double Duree; public string Codec; public int Frequence; public bool Pro;
             public override string ToString() => $"{Codec}{(SansPerte ? " sans perte" : "")}{(Bits > 0 && SansPerte ? $" {Bits} bits" : "")}, {Debit} kb/s"; }
         public static Info Lire(string chemin)
@@ -806,8 +849,8 @@ namespace RangeurMusique
                 bool sansPerte = ExtSansPerte.Contains(ext) || desc.IndexOf("alac", StringComparison.OrdinalIgnoreCase) >= 0 || desc.IndexOf("lossless", StringComparison.OrdinalIgnoreCase) >= 0;
                 var codec = desc.IndexOf("alac", StringComparison.OrdinalIgnoreCase) >= 0 ? "ALAC" : desc.IndexOf("mp4a", StringComparison.OrdinalIgnoreCase) >= 0 ? "AAC" : ext.TrimStart('.').ToUpperInvariant();
                 var debit = p.AudioBitrate;
-                // débit non fourni (ALAC…) : taille du fichier / durée
-                if (debit <= 0 && p.Duration.TotalSeconds > 0) debit = (int)(new FileInfo(chemin).Length * 8 / p.Duration.TotalSeconds / 1000);
+                // débit non fourni (ALAC, APE…) ou impossible (AAC brut lu sans en-tête de durée) : taille du fichier / durée
+                if ((debit <= 0 || (!sansPerte && debit > 1500)) && p.Duration.TotalSeconds > 0) debit = (int)(new FileInfo(chemin).Length * 8 / p.Duration.TotalSeconds / 1000);
                 if (codec == "WMA" && sansPerte) codec = "WMA Lossless";
                 var bits = p.BitsPerSample;
                 if (codec == "ALAC" && bits <= 0) bits = BitsAlac(chemin);

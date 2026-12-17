@@ -39,7 +39,7 @@ Un seul fichier : `RangeurMusique.exe` (Windows 10/11, .NET Framework 4.8 déjà
 ## Compiler
 C# WinForms, .NET Framework 4.8. Avec le SDK .NET (6 ou plus, Windows ou Linux) : `dotnet build -c Release` → `bin/Release/net48/RangeurMusique.exe`, un seul fichier (TagLib# et l'encodeur FLAC y sont intégrés comme ressources).
 
-Mode ligne de commande pour les tests : `RangeurMusique.exe --cli simuler|appliquer <dossier> <rapport> [--renommer] [--doublons <dossier>] [--wav <dossier originaux>] [--flac]`, `--cli annuler <journal> <rapport>`, `--cli qualite <dossier> <sortie>`.
+Mode ligne de commande pour les tests : `RangeurMusique.exe --cli simuler|appliquer <dossier> <rapport> [--renommer] [--doublons <dossier>] [--wav <dossier originaux>] [--flac] [--structure <dossier originaux>]`, `--cli annuler <journal> <rapport>`, `--cli qualite <dossier> <sortie>`.
 
 ## Composants tiers
 - [TagLib#](https://github.com/mono/taglib-sharp) 2.3.0 (`lib/TagLibSharp.dll`) : licence LGPL 2.1.
@@ -100,6 +100,21 @@ Mode ligne de commande pour les tests : `RangeurMusique.exe --cli simuler|appliq
 ## Nouveau en 1.8.1
 - Titres écrits avec l'album ou l'artiste devant (« 01 Pathologic 2 OST - Plague Awake Here ») : reconnus comme le même morceau que « Plague Awake Here » (albums en plusieurs formats, albums éclatés, doublons).
 - Plusieurs dossiers sous le même nom d'album : comparés deux à deux. Ceux qui ont les mêmes morceaux (ou des morceaux complémentaires) restent ensemble, ceux qui ont d'autres morceaux sous les mêmes numéros restent séparés, et deux exemplaires dans le même format ne vont jamais dans le même dossier.
+
+## Nouveau en 1.9.0 (structure des fichiers, tous les formats)
+- Case « Contrôler la structure de tous les fichiers audio… » (cochée) : chaque fichier est analysé, quel que soit son format. Une structure abîmée autour du son est réécrite au propre, sans toucher au son :
+  - FLAC : bloc de tags non marqué « dernier », blocs insérés, ID3 devant ou tags à la fin ; vérifié par décodage complet.
+  - MP3/MP2 : plusieurs ID3 empilés (fusionnés, aucun champ perdu), restes d'en-tête RIFF ou Xing devant le son, déchets à la fin, en-tête Xing manquant sur un VBR (recréé : durée juste).
+  - M4A/ALAC/AAC : ID3 devant, déchets à la fin, table de positions du son décalée.
+  - WMA, WAV, AIFF : tailles d'en-tête fausses, octet de bourrage manquant, déchets à la fin, ID3 en double.
+  - Ogg Vorbis, Opus, Speex, Ogg FLAC : pages renumérotées, déchets entre pages, ID3 parasites.
+  - APE, WavPack, Musepack, TTA, OptimFROG, AAC brut : tags en double ou mal placés.
+  - DSF, DFF (DSD) : tailles fausses, ID3 en double. MKA : tailles fausses, déchets à la fin.
+- Contrôle : le fichier réparé est relu, et l'empreinte SHA-256 du son doit être identique à celle d'avant. Sinon rien n'est remplacé.
+- L'original va dans `Bureau\Fichiers d'origine` (même arborescence). Annulable comme le reste. Aussi fait dans les albums « Ne pas toucher » (le fichier reste à sa place).
+- Son lui-même abîmé (fichier coupé, page Ogg corrompue…) : signalé (filtre « Son abîmé »), jamais modifié.
+- Lecture des tags ajoutée pour TTA, OptimFROG, DFF, Speex, Ogg FLAC, MKA écrits par ffmpeg, WavPack avec « album_artist ». DSD jamais comparé à du PCM pour les doublons.
+- Ligne de commande : `--structure <dossier originaux>` pour simuler/appliquer, `--cli structure <dossier> <sortie> [<dossier réparés>]`.
 
 ## Licence
 Code du Rangeur de musique : licence MIT (fichier `LICENSE`). Les composants tiers gardent leur propre licence (voir ci-dessus).
