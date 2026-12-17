@@ -148,5 +148,7 @@ namespace RangeurMusique
         public string DossierOriginauxStructure;
         public string DossierOriginauxWav; // majuscules corrigées dans les tags (artiste, artiste de l'album, album)
         public IEnumerable<Operation> Deplacements => Ops.Where(o => o.Type == TypeOp.Deplacer);
+        /// <summary>Vrai s'il y a quoi que ce soit à faire : déplacement, tag, réparation (WAV, FLAC, structure), dossier à renommer ou à supprimer.</summary>
+        public bool RienAFaire => !Deplacements.Any() && Tags.Count == 0 && Wav.Count == 0 && DossiersRenommes.Count == 0 && DossiersVidesExistants.Count == 0;
     }
 }
