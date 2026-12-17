@@ -116,5 +116,8 @@ Mode ligne de commande pour les tests : `RangeurMusique.exe --cli simuler|appliq
 - Lecture des tags ajoutée pour TTA, OptimFROG, DFF, Speex, Ogg FLAC, MKA écrits par ffmpeg, WavPack avec « album_artist ». DSD jamais comparé à du PCM pour les doublons.
 - Ligne de commande : `--structure <dossier originaux>` pour simuler/appliquer, `--cli structure <dossier> <sortie> [<dossier réparés>]`.
 
+## Nouveau en 1.9.1
+- « Ranger pour de vrai » n'était actif que s'il y avait des fichiers à déplacer : il l'est maintenant aussi quand il n'y a que des réparations (structure, WAV), des tags ou des dossiers à traiter.
+
 ## Licence
 Code du Rangeur de musique : licence MIT (fichier `LICENSE`). Les composants tiers gardent leur propre licence (voir ci-dessus).

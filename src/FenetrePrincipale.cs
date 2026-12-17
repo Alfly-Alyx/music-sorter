@@ -323,8 +323,11 @@ namespace RangeurMusique
             if (plan == null || !simulationAJour) { MessageBox.Show(this, "Relance d'abord la simulation : quelque chose a changé depuis.", Text); return; }
             int n = plan.Deplacements.Count();
             int nt = plan.Tags.Select(t => t.Op).Distinct().Count();
-            if (n == 0 && nt == 0 && plan.DossiersRenommes.Count == 0) { MessageBox.Show(this, "Rien à faire.", Text); return; }
+            if (plan.RienAFaire) { MessageBox.Show(this, "Rien à faire.", Text); return; }
+            int ns = plan.Wav.Count(w => w.Structure), nw = plan.Wav.Count - ns;
             var msg = $"{n} fichiers vont être déplacés, exactement comme dans la simulation.\n" +
+                      (ns > 0 ? $"{ns} fichiers à la structure abîmée seront réécrits au propre, son vérifié identique (originaux dans {plan.DossierOriginauxStructure}).\n" : "") +
+                      (nw > 0 ? $"{nw} WAV seront réparés ou convertis en FLAC (originaux dans {plan.DossierOriginauxWav}).\n" : "") +
                       (nt > 0 ? $"{nt} morceaux auront leurs tags artiste / album mis en accord (majuscules, orthographe retenue, album des copains du dossier).\n" : "") + "\n" +
                       "• Aucun fichier n'est supprimé, aucun n'est écrasé. Aucun autre tag n'est modifié.\n" +
                       "• Chaque déplacement est noté dans un journal avant d'être fait : « Annuler un rangement… » remet tout en place.\n" +
@@ -425,7 +428,7 @@ namespace RangeurMusique
             if (btnStop.Enabled) return;
             btnSimuler.Enabled = analyse != null;
             btnChercher.Enabled = analyse != null && analyse.Groupes.Any(g => g.AlbumInconnu && !g.NePasToucher);
-            btnRanger.Enabled = plan != null && simulationAJour && plan.Deplacements.Any();
+            btnRanger.Enabled = plan != null && simulationAJour && !plan.RienAFaire;
             btnRapport.Enabled = analyse != null;
             btnRanger.Text = plan != null && !simulationAJour ? "3. Ranger (re-simuler d'abord)" : "3. Ranger pour de vrai";
         }
