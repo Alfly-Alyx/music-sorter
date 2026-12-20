@@ -167,6 +167,18 @@ namespace RangeurMusique
                     op.Raison = "Dossier sans musique qui ne contient que des pochettes en cache / fichiers système : mis de côté dans " + Analyse.DossierInterne + "\\Mis de côté (rien n'est supprimé)";
                     plan.Ops.Add(op); aTraiter.Add(op); continue;
                 }
+                // album laissé en place (« Ne pas toucher », infos manquantes…) : seul « 00 - » est retiré, sur place, si l'option est cochée
+                if (dossierCible == null && f.EstAudio && reg.RetirerZeros)
+                {
+                    var sansZeros = Noms.SansZeros(f.Nom);
+                    if (!string.Equals(sansZeros, f.Nom, StringComparison.Ordinal))
+                    {
+                        op.Cible = Path.Combine(Path.GetDirectoryName(f.Chemin), sansZeros);
+                        op.Type = TypeOp.Deplacer;
+                        op.Raison = "Album laissé en place : « 00 - » retiré du nom, le fichier reste dans son dossier";
+                        plan.Ops.Add(op); aTraiter.Add(op); continue;
+                    }
+                }
                 if (dossierCible == null)
                 {
                     op.Type = TypeOp.Ignore;
