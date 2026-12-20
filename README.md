@@ -23,7 +23,7 @@ Un seul fichier : `MusicSorter.exe` (Windows 10/11, .NET Framework 4.8 déjà pr
 ### Garanties
 - Aucun fichier supprimé ou écrasé. Seuls des dossiers devenus vides sont supprimés (option), et recréés en cas d'annulation.
 - Tags : seuls artiste, artiste de l'album et album sont modifiés, pour être en accord avec le rangement : majuscules (« hooray for boobies » → « Hooray For Boobies »), orthographe retenue pour tout l'artiste (« Police » → « The Police » si c'est l'écriture la plus fréquente), album des copains du dossier. Fait au rangement réel, après les déplacements ; aucun autre tag n'est touché ; un tag changé entre-temps n'est pas modifié. Chaque correction est notée dans le journal (ancienne et nouvelle valeur) et l'annulation remet les anciennes valeurs.
-- Noms de fichiers : « 00 - » devant le nom est retiré (option cochée par défaut) ; « 01 - Titre » seulement si cette option est cochée (décochée par défaut). Nom déjà pris à l'arrivée par un fichier différent : le fichier reste à sa place (listé). Copie identique (même contenu SHA-256) : laissée en place et listée.
+- Noms de fichiers : « 00 - » devant le nom est retiré (option cochée par défaut), y compris dans les albums laissés en place, où le fichier est renommé dans son dossier ; « 01 - Titre » seulement si cette option est cochée (décochée par défaut). Nom déjà pris à l'arrivée par un fichier différent : le fichier reste à sa place (listé). Copie identique (même contenu SHA-256) : laissée en place et listée.
 - Chaque déplacement est écrit dans le journal *avant* d'être fait. Même disque = simple renommage. Autre disque = copie, contrôle SHA-256, puis suppression de l'original seulement si la copie est identique.
 - Un fichier modifié depuis la simulation n'est pas touché. Vérification à la fin : nombre de fichiers avant/après et taille de chaque fichier déplacé.
 
@@ -128,6 +128,9 @@ Mode ligne de commande pour les tests : `MusicSorter.exe --cli simuler|appliquer
 #### Nouveau en 1.9.2
 - Le logiciel s'appelle maintenant **Music Sorter** (`MusicSorter.exe`). Les dossiers internes gardent leur nom (`_RangeurMusique` dans la bibliothèque, `%LOCALAPPDATA%\RangeurMusique`, `%APPDATA%\RangeurMusique`) : réglages, journaux et annulations des versions précédentes restent valables.
 
+#### Nouveau en 1.9.3
+- « Enlever « 00 - » devant les noms de fichiers » s'applique aussi aux albums laissés en place (« Ne pas toucher », « À vérifier », infos manquantes) : le fichier est renommé dans son dossier, rien d'autre ne change (pas de « 01 - Titre », pas de tags). Journalisé et annulable.
+
 ### Licence
 Code de Music Sorter : licence MIT (fichier `LICENSE`). Les composants tiers gardent leur propre licence (voir ci-dessus).
 
@@ -152,7 +155,7 @@ A single file: `MusicSorter.exe` (Windows 10/11, .NET Framework 4.8, already par
 ### Guarantees
 - No file is deleted or overwritten. Only folders that became empty are removed (option), and recreated on undo.
 - Tags: only artist, album artist and album are changed, to match the sorting: capitals ("hooray for boobies" → "Hooray For Boobies"), one spelling per artist, album of the folder mates. Done during the real run, after the moves; no other tag is touched; a tag changed in the meantime is left alone. Every change is written to the journal (old and new value) and undo restores the old values.
-- File names: a leading "00 - " is removed (checked by default); "01 - Title" only if that option is checked (unchecked by default). Name already taken at the destination by a different file: the file stays where it is (listed). Identical copy (same SHA-256): left in place and listed.
+- File names: a leading "00 - " is removed (checked by default), also in albums left in place, where the file is renamed inside its own folder; "01 - Title" only if that option is checked (unchecked by default). Name already taken at the destination by a different file: the file stays where it is (listed). Identical copy (same SHA-256): left in place and listed.
 - Every move is written to the journal *before* it happens. Same disk = plain rename. Other disk = copy, SHA-256 check, then the original is removed only if the copy is identical.
 - A file modified since the simulation is not touched. Final check: number of files before/after and size of every moved file.
 
@@ -185,7 +188,7 @@ Command line mode for tests: `MusicSorter.exe --cli simuler|appliquer <folder> <
 - [FLAC](https://xiph.org/flac/) 1.5.0, official Win32/Win64 `flac.exe` and `libFLAC.dll` (`lib/flac/`): tools under GPL, library under the Xiph BSD licence; texts in `lib/flac/licences/`. Run as a separate program, extracted to `%LOCALAPPDATA%\RangeurMusique`.
 
 ### Version history
-The detailed history is in the French section above. Highlights: 1.6 cached covers set aside, case rules, "The" kept; 1.7 lower-quality duplicates; 1.8 WAV tags merged and optional FLAC conversion; 1.9.0 structure check and repair for every audio format; 1.9.1 "sort for real" enabled when only repairs are pending; 1.9.2 renamed **Music Sorter** (internal folders keep their old `RangeurMusique` names so settings, journals and undo from earlier versions keep working).
+The detailed history is in the French section above. Highlights: 1.6 cached covers set aside, case rules, "The" kept; 1.7 lower-quality duplicates; 1.8 WAV tags merged and optional FLAC conversion; 1.9.0 structure check and repair for every audio format; 1.9.1 "sort for real" enabled when only repairs are pending; 1.9.2 renamed **Music Sorter** (internal folders keep their old `RangeurMusique` names so settings, journals and undo from earlier versions keep working); 1.9.3 "remove 00 - " also applies to albums left in place (file renamed inside its own folder, nothing else changes, undoable).
 
 ### Licence
 Music Sorter code: MIT licence (`LICENSE` file). Third-party components keep their own licences (see above).
