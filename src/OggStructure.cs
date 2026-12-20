@@ -25,7 +25,7 @@ namespace RangeurMusique
             return c;
         }
 
-        class Page { public long Pos; public int Taille; public uint Serie, Numero; public bool CrcOk; }
+        class Page { public long Pos; public int Taille; public uint Serie, Numero; public bool CrcOk, Derniere; }
 
         class Etat
         {
@@ -37,6 +37,19 @@ namespace RangeurMusique
 
         public static Diag Analyser(string chemin) => Lire(chemin).D;
 
+        /// <summary>Position de la prochaine page, cherchée jusqu'à fin (-1 : aucune).</summary>
+        static long PageSuivante(Lecteur l, long de, long fin)
+        {
+            while (de + 4 <= fin)
+            {
+                var z = l.Lire(de, Math.Min(fin - de, 1 << 20));
+                for (int k = 0; k + 4 <= z.Length; k++) if (z[k] == 'O' && Ascii(z, k, "OggS")) return de + k;
+                if (z.Length < 4) break;
+                de += z.Length - 3;
+            }
+            return -1;
+        }
+
         static Etat Lire(string chemin)
         {
             var e = new Etat(); var d = e.D;
@@ -46,24 +59,24 @@ namespace RangeurMusique
                 if (e.Id3.Count > 0) d.Problemes.Add("tag ID3 collé devant le fichier Ogg (non standard)");
                 long fin = LireTagsFin(l, p, e.Fin, d);
                 if (e.Fin.Count > 0 && !d.Problemes.Any(x => x.Contains("à la fin"))) d.Problemes.Add("tag " + e.Fin[0].Sorte + " ajouté à la fin du fichier Ogg (non standard)");
-                long etrangers = 0;
+                long etrangers = 0, etrangersFin = 0;
                 while (p < fin)
                 {
                     var h = l.Lire(p, 27);
                     if (h.Length < 27 || !Ascii(h, 0, "OggS") || h[4] != 0)
                     {
                         // octets étrangers : on cherche la page suivante
-                        var z = l.Lire(p, Math.Min(fin - p, 1 << 20)); int k = 1;
-                        while (k + 4 <= z.Length && !Ascii(z, k, "OggS")) k++;
-                        if (k + 4 > z.Length) { etrangers += fin - p; if (QueDesZeros(l.Lire(p, fin - p))) etrangers -= fin - p; p = fin; break; }
-                        if (!QueDesZeros(z.Take(k).ToArray())) etrangers += k;
-                        p += k; continue;
+                        long s = PageSuivante(l, p + 1, fin); bool trouvee = s >= 0; if (!trouvee) s = fin;
+                        bool zeros = true;
+                        for (long a = p; a < s && zeros; a += 1 << 20) zeros = QueDesZeros(l.Lire(a, Math.Min(1 << 20, s - a)));
+                        if (!zeros) { etrangers += s - p; if (!trouvee) etrangersFin = s - p; }
+                        p = s; continue;
                     }
                     int n = h[26]; var seg = l.Lire(p + 27, n);
                     int corps = seg.Sum(x => (int)x); int taille = 27 + n + corps;
                     if (p + taille > fin) { d.Abimes.Add("dernière page coupée : fichier incomplet"); d.PourquoiNon = "dernière page coupée"; p = fin; break; }
                     var page = l.Lire(p, taille);
-                    var pg = new Page { Pos = p, Taille = taille, Serie = U32le(page, 14), Numero = U32le(page, 18), CrcOk = CrcPage(page) == U32le(page, 22) };
+                    var pg = new Page { Pos = p, Taille = taille, Serie = U32le(page, 14), Numero = U32le(page, 18), CrcOk = CrcPage(page) == U32le(page, 22), Derniere = (page[5] & 4) != 0 };
                     e.Pages.Add(pg);
                     // son = contenu des pages après les pages d'en-tête (position 0) : numéros et sommes de contrôle peuvent changer
                     bool entete = d.Son.Count == 0 && U64le(page, 6) == 0;
@@ -75,6 +88,7 @@ namespace RangeurMusique
                 int mauvais = e.Pages.Count(x => !x.CrcOk);
                 if (mauvais > 0) d.Abimes.Add($"{mauvais} page(s) abîmée(s) (somme de contrôle fausse) : son abîmé à ces endroits, laissé tel quel");
                 // numéros de page : consécutifs par flux
+                int manquantes = 0;
                 foreach (var g in e.Pages.GroupBy(x => x.Serie))
                 {
                     var l2 = g.ToList(); int sauts = 0, decales = 0;
@@ -83,9 +97,12 @@ namespace RangeurMusique
                         long ecart = (long)l2[i].Numero - l2[i - 1].Numero;
                         if (ecart != 1) { if (ecart > 1) sauts++; else decales++; }
                     }
+                    manquantes += sauts;
                     if (sauts > 0) d.Abimes.Add($"{sauts} page(s) manquante(s) dans le son");
                     if (decales > 0 && sauts == 0) { d.Problemes.Add("numéros de page en désordre"); e.Renumeroter = true; }
                 }
+                // des pages manquent et des octets inconnus sont là : ce sont peut-être ces pages, abîmées
+                if (etrangers > 0 && manquantes > 0 || etrangersFin > 0 && !e.Pages.Last().Derniere) SonDouteux(d, etrangers);
                 if (d.Problemes.Count > 0 && d.PourquoiNon == null) d.Reparable = true;
             }
             return e;

@@ -28,7 +28,7 @@ namespace RangeurMusique
         public string StructProbleme;  // défauts de structure réparables trouvés (null = sain)
         public bool StructReparable;
         public string StructAbime;     // son abîmé ou défaut non réparable (signalé seulement)
-        public bool WavPcm;          // WAV PCM 16/24 bits (convertible en FLAC)
+        public bool WavPcm, SonDouteux;          // WAV PCM 16/24 bits (convertible en FLAC)
 
         // Nom de fichier
         public int NomPiste;

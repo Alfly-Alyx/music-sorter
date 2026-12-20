@@ -128,6 +128,14 @@ Mode ligne de commande pour les tests : `MusicSorter.exe --cli simuler|appliquer
 #### Nouveau en 1.9.2
 - Le logiciel s'appelle maintenant **Music Sorter** (`MusicSorter.exe`). Les dossiers internes gardent leur nom (`_RangeurMusique` dans la bibliothèque, `%LOCALAPPDATA%\RangeurMusique`, `%APPDATA%\RangeurMusique`) : réglages, journaux et annulations des versions précédentes restent valables.
 
+#### Nouveau en 1.10.0 (plus de son coupé, mises à jour)
+- Réparation et conversion FLAC : un fichier dont l'en-tête annonce moins de son qu'il n'en contient (WAV, AIFF, WMA, DSF, DFF, MKA) n'est plus coupé. Quand des octets inconnus suivent le son, le fichier est signalé et laissé tel quel.
+- MP3 et Ogg : le son est retrouvé même après un trou de plusieurs Mo. Une page Ogg abîmée n'est plus retirée.
+- WAV avec plusieurs blocs de son : plus converti en FLAC (seul le premier bloc était pris).
+- M4A fragmenté avec un tag ID3 devant : signalé, plus réécrit.
+- DFF à la taille impossible : l'analyse ne tourne plus sans fin.
+- À chaque lancement, le logiciel regarde sur GitHub si une version plus récente est publiée et propose de l'installer. Rien n'est installé sans ton accord ; le fichier téléchargé est vérifié (taille, SHA-256, version). Sans Internet, rien ne s'affiche.
+
 ### Licence
 Code de Music Sorter : licence MIT (fichier `LICENSE`). Les composants tiers gardent leur propre licence (voir ci-dessus).
 
@@ -185,7 +193,7 @@ Command line mode for tests: `MusicSorter.exe --cli simuler|appliquer <folder> <
 - [FLAC](https://xiph.org/flac/) 1.5.0, official Win32/Win64 `flac.exe` and `libFLAC.dll` (`lib/flac/`): tools under GPL, library under the Xiph BSD licence; texts in `lib/flac/licences/`. Run as a separate program, extracted to `%LOCALAPPDATA%\RangeurMusique`.
 
 ### Version history
-The detailed history is in the French section above. Highlights: 1.6 cached covers set aside, case rules, "The" kept; 1.7 lower-quality duplicates; 1.8 WAV tags merged and optional FLAC conversion; 1.9.0 structure check and repair for every audio format; 1.9.1 "sort for real" enabled when only repairs are pending; 1.9.2 renamed **Music Sorter** (internal folders keep their old `RangeurMusique` names so settings, journals and undo from earlier versions keep working).
+The detailed history is in the French section above. Highlights: 1.6 cached covers set aside, case rules, "The" kept; 1.7 lower-quality duplicates; 1.8 WAV tags merged and optional FLAC conversion; 1.9.0 structure check and repair for every audio format; 1.9.1 "sort for real" enabled when only repairs are pending; 1.9.2 renamed **Music Sorter** (internal folders keep their old `RangeurMusique` names so settings, journals and undo from earlier versions keep working); 1.10.0 repairs and FLAC conversion no longer cut sound when a header announces too little of it (such files are reported and left alone), and the program checks GitHub for a newer release at every start (installed only if you agree, after a SHA-256 check).
 
 ### Licence
 Music Sorter code: MIT licence (`LICENSE` file). Third-party components keep their own licences (see above).

@@ -63,6 +63,21 @@ namespace RangeurMusique
             return -1;
         }
 
+        /// <summary>Prochaine suite de trames, cherchée jusqu'à fin par morceaux de 4 Mo qui se recouvrent (-1 : aucune).</summary>
+        static long SynchroFichier(Lecteur l, long de, long fin)
+        {
+            const int recouvrement = 1 << 16;
+            while (de + 4 <= fin)
+            {
+                var z = l.Lire(de, Math.Min(fin - de, 4 << 20));
+                int k = Synchro(z, 0);
+                if (k >= 0) return de + k;
+                if (de + z.Length >= fin || z.Length <= recouvrement) break;
+                de += z.Length - recouvrement;
+            }
+            return -1;
+        }
+
         static int OffsetXing(Trame t) => 4 + (t.Version == 3 ? (t.Canaux == 1 ? 17 : 32) : (t.Canaux == 1 ? 9 : 17));
 
         static bool EstXing(byte[] f, Trame t)
@@ -106,6 +121,7 @@ namespace RangeurMusique
                             : Contient(avant, "LAME") || Contient(avant, "Xing") || Contient(avant, "Info") ? "reste d'un en-tête de durée (Xing/LAME) écrasé par les tags"
                             : Ascii(avant, 0, "ID3") ? "tag ID3 abîmé devant le son" : "octets inconnus";
                         d.Problemes.Add($"{k} octets étrangers entre les tags et le son ({quoi})");
+                        if (k > MaxOctetsInconnus && quoi == "octets inconnus") SonDouteux(d, k);
                     }
                 }
                 e.DebutSon = p + k;
@@ -126,15 +142,18 @@ namespace RangeurMusique
                     {
                         if (t.Valide && Compatibles(e.Modele, t) && pos + t.Longueur > finTags) { pos = finTags; break; } // dernière trame coupée : gardée telle quelle
                         // illisible : encore du son plus loin (son abîmé au milieu), ou des octets étrangers à la fin ?
-                        var reste = l.Lire(pos, Math.Min(finTags - pos, 4 << 20));
-                        int s = Synchro(reste, 1);
-                        if (s >= 0)
+                        long suite = SynchroFichier(l, pos + 1, finTags);
+                        if (suite >= 0)
                         {
+                            long s = suite - pos;
                             d.Abimes.Add($"{s} octets illisibles au milieu du son (laissés tels quels)");
                             pos += s; continue;
                         }
-                        if (!QueDesZeros(reste.Length == finTags - pos ? reste : l.Lire(pos, finTags - pos)))
+                        if (!QueDesZeros(l.Lire(pos, finTags - pos)))
+                        {
                             d.Problemes.Add($"{finTags - pos} octets étrangers après le son");
+                            if (finTags - pos > MaxOctetsInconnus) SonDouteux(d, finTags - pos);
+                        }
                         break;
                     }
                     if (premiereTrame)

@@ -18,7 +18,7 @@ namespace RangeurMusique
         static string DossierOriginauxDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "WAV d'origine");
         static string DossierOriginauxStructureDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Fichiers d'origine");
         static string DossierDoublonsDefaut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Doublons musique");
-        Button btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, btnStop;
+        Button btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, btnStop, btnMaj;
         Label lblEtat; ProgressBar barre;
         TabControl onglets; TabPage tabAlbums, tabSimu;
         ComboBox cmbFiltre; TextBox txtCherche;
@@ -52,6 +52,7 @@ namespace RangeurMusique
             Construire();
             ChargerReglages();
             MajBoutons();
+            Shown += (s, e) => ChercherMaj();
             FormClosing += (s, e) =>
             {
                 if (cts != null && !cts.IsCancellationRequested && btnStop.Enabled)
@@ -61,6 +62,48 @@ namespace RangeurMusique
                 }
                 SauverReglages();
             };
+        }
+
+        // =============== Mise à jour du logiciel ===============
+
+        MiseAJour.Nouvelle nouvelle;
+
+        /// <summary>À chaque lancement : regarde sur GitHub si une version plus récente est publiée. Sans Internet : rien ne s'affiche.</summary>
+        async void ChercherMaj()
+        {
+            try { nouvelle = await Task.Run(() => MiseAJour.Chercher(MiseAJour.VersionActuelle)); } catch { return; }
+            if (nouvelle == null || IsDisposed) return;
+            btnMaj.Text = "Mise à jour " + nouvelle.Version + " disponible"; btnMaj.Visible = true;
+            if (!btnStop.Enabled) ProposerMaj(); // pas de question pendant une analyse ou un rangement : le bouton reste là
+        }
+
+        async void ProposerMaj()
+        {
+            var n = nouvelle;
+            if (n == null) return;
+            if (btnStop.Enabled) { MessageBox.Show(this, "Une opération est en cours : attends qu'elle soit finie pour mettre à jour.", Text); return; }
+            // partie française des notes de version, sans la mise en forme de GitHub
+            int en = n.Notes.IndexOf("**English**", StringComparison.OrdinalIgnoreCase);
+            n.Notes = (en > 0 ? n.Notes.Substring(0, en) : n.Notes).Replace("**", "").Replace("#", "").Replace("`", "").Trim();
+            var notes = n.Notes.Length > 900 ? n.Notes.Substring(0, 900) + "…" : n.Notes;
+            if (MessageBox.Show(this, $"Music Sorter {n.Version} est disponible (tu as la {MiseAJour.VersionActuelle}).\n\n{notes}\n\nLa télécharger depuis GitHub et l'installer maintenant ? Le logiciel redémarrera.",
+                "Mise à jour", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            var exe = Application.ExecutablePath; string erreur = null;
+            btnMaj.Enabled = false;
+            await Executer("Téléchargement de la mise à jour…", (p, t) =>
+            {
+                try { MiseAJour.Installer(n, exe, p); } catch (Exception ex) { erreur = ex.Message; }
+            }, true);
+            btnStop.Enabled = false; btnMaj.Enabled = true;
+            if (erreur != null)
+            {
+                lblEtat.Text = "Mise à jour non installée.";
+                if (MessageBox.Show(this, "La mise à jour n'a pas pu être installée, la version actuelle est gardée :\n" + erreur + "\n\nOuvrir la page de téléchargement ?", "Mise à jour", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                    try { Process.Start(MiseAJour.PageVersions); } catch { }
+                return;
+            }
+            try { Process.Start(exe); } catch (Exception ex) { MessageBox.Show(this, "Mise à jour installée. Relance le logiciel toi-même : " + ex.Message, "Mise à jour"); }
+            Close();
         }
 
         // =============== Construction de l'interface ===============
@@ -109,7 +152,9 @@ namespace RangeurMusique
             btnRapport = Bouton("Exporter le rapport", (s, e) => Exporter());
             btnStop = Bouton("Arrêter", (s, e) => cts?.Cancel());
             btnStop.Enabled = false;
-            foreach (var b in new[] { btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, btnStop }) boutons.Controls.Add(b);
+            btnMaj = Bouton("Mise à jour disponible", (s, e) => ProposerMaj());
+            btnMaj.Visible = false; btnMaj.BackColor = CouleurVerifier;
+            foreach (var b in new[] { btnAnalyser, btnChercher, btnSimuler, btnRanger, btnAnnuler, btnRapport, btnStop, btnMaj }) boutons.Controls.Add(b);
             haut.Controls.Add(boutons, 1, 4);
 
             var etat = new TableLayoutPanel { Dock = DockStyle.Top, Height = 30, ColumnCount = 2, Padding = new Padding(8, 0, 8, 0) };

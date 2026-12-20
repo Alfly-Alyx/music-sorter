@@ -117,6 +117,9 @@ namespace RangeurMusique
                     }
                     else { d.Abimes.Add("positions du son hors des données"); d.PourquoiNon = "décalage introuvable"; }
                 }
+                if (d.Problemes.Count > 0 && d.PourquoiNon == null && top.Any(x => x.Type == "moof"))
+                    d.PourquoiNon = "fichier fragmenté : les positions du son seraient faussées";
+                if (arret < l.Taille && top.Last().Type == "mdat" && e.Tables.Any(t => t.TaillesBlocs == null) && ResteInconnu(l, arret)) SonDouteux(d, l.Taille - arret);
                 if (d.Problemes.Count > 0 && d.PourquoiNon == null) d.Reparable = true;
             }
             return e;

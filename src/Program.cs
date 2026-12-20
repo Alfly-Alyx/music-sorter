@@ -24,6 +24,7 @@ namespace RangeurMusique
             };
             try { Lecteurs.Enregistrer(); } catch { } // TTA, OptimFROG, DFF, Speex, FLAC dans Ogg
             if (args.Length > 0 && args[0] == "--cli") return Cli(args);
+            MiseAJour.Nettoyer();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -63,6 +64,19 @@ namespace RangeurMusique
             { int k = Array.IndexOf(a, "--structure"); if (k > 0 && k + 1 < a.Length) { reg.ReparerStructure = true; reg.DossierOriginauxStructure = a[k + 1]; } }
             { int k = Array.IndexOf(a, "--doublons"); if (k > 0 && k + 1 < a.Length) { reg.Doublons = true; reg.DossierDoublons = a[k + 1]; } }
             { int k = Array.IndexOf(a, "--qualites"); if (k > 0 && k + 1 < a.Length) Doublons.ChargerQualites(a[k + 1]); }
+            if (a[1] == "maj")
+            {
+                // --cli maj <version simulée> <sortie> [<copie du logiciel à remplacer>]
+                try
+                {
+                    var v = MiseAJour.Chercher(new Version(a[2]));
+                    sb.AppendLine(v == null ? "A JOUR" : $"NOUVELLE {v.Version} {v.Taille} {v.Sha256}");
+                    if (v != null && a.Length > 4) { MiseAJour.Installer(v, a[4], null); sb.AppendLine("INSTALLE"); }
+                }
+                catch (Exception e) { sb.AppendLine("ERREUR " + e.Message); }
+                File.WriteAllText(a[3], sb.ToString(), Encoding.UTF8);
+                return 0;
+            }
             if (a[1] == "testmb")
             {
                 var r = RechercheAlbum.Choisir(File.ReadAllText(a[2]), a[4], RechercheAlbum.TitrePropre(a[5], a[4]));

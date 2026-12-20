@@ -459,7 +459,7 @@ namespace RangeurMusique
                 var f = op.Fichier;
                 var g = f.Groupe;
                 bool wav = opsWav.ContainsKey(op);
-                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || (f.TagsRiffInfo && !wav) || f.TagsMkaBruts || (f.WavAReparer != null && !wav) || g == null || g.NePasToucher) continue;
+                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || f.SonDouteux || (f.TagsRiffInfo && !wav) || f.TagsMkaBruts || (f.WavAReparer != null && !wav) || g == null || g.NePasToucher) continue;
                 if (op.Type == TypeOp.Ignore && op.Cible == null) continue;
                 void Ajouter(string champ, string[] avant, Func<string, string> voulu)
                 {
