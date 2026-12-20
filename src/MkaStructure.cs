@@ -50,10 +50,11 @@ namespace RangeurMusique
                 {
                     var tags = new List<TagZone>(); var dd = new Diag();
                     LireTagsFin(l, e.FinSegment, tags, dd);
+                    if (ResteInconnu(l, e.FinSegment)) SonDouteux(d, l.Taille - e.FinSegment);
                     if (tags.Count > 0) d.Problemes.Add("tag " + tags[0].Sorte + " ajouté après le fichier Matroska (non standard)");
                     else if (!QueDesZeros(l.Lire(e.FinSegment, l.Taille - e.FinSegment))) d.Problemes.Add($"{l.Taille - e.FinSegment} octets étrangers à la fin");
                 }
-                if (d.Problemes.Count > 0) d.Reparable = true;
+                if (d.Problemes.Count > 0 && d.PourquoiNon == null) d.Reparable = true;
             }
             return e;
         }

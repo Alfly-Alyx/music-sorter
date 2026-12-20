@@ -43,6 +43,7 @@ namespace RangeurMusique
                 }
                 if (e.Id3.Count > 1) d.Problemes.Add($"{e.Id3.Count} tags ID3 empilés (les logiciels n'en lisent qu'un)");
                 if (p < l.Taille && !QueDesZeros(l.Lire(p, l.Taille - p))) d.Problemes.Add($"{l.Taille - p} octets étrangers à la fin");
+                if (p == e.FinDonnees && p < l.Taille && ResteInconnu(l, p)) SonDouteux(d, l.Taille - p);
                 long attenduMeta = e.Id3.Count > 0 ? e.FinDonnees : 0;
                 if (meta != attenduMeta && !(meta == 0 && e.Id3.Count == 0)) d.Problemes.Add("position des tags annoncée fausse");
                 long attenduTotal = e.Id3.Count > 0 ? e.Id3.Last().Fin : e.FinDonnees;
@@ -92,7 +93,7 @@ namespace RangeurMusique
                     if (!Enumerable.Range(0, 4).All(i => c[i] >= 32 && c[i] < 127)) break;
                     long t = (long)U64be(c, 4);
                     var m = new Morceau { Id = System.Text.Encoding.ASCII.GetString(c, 0, 4), Pos = p, Taille = t };
-                    if (p + 12 + t > l.Taille)
+                    if (t < 0 || t > l.Taille - p - 12) // taille impossible comprise
                     {
                         if (m.Id == "DSD " || m.Id == "DST ") { d.Abimes.Add("son coupé : fichier incomplet"); d.PourquoiNon = "fichier incomplet"; }
                         break;
@@ -109,6 +110,7 @@ namespace RangeurMusique
                 var id3 = e.Blocs.Concat(e.Dehors).Count(b => b.Id == "ID3 ");
                 if (id3 > 1) d.Problemes.Add($"{id3} blocs de tags ID3 (les logiciels n'en lisent qu'un)");
                 if (e.FinBlocs < l.Taille && !QueDesZeros(l.Lire(e.FinBlocs, l.Taille - e.FinBlocs))) d.Problemes.Add($"{l.Taille - e.FinBlocs} octets étrangers à la fin");
+                if (e.FinBlocs < l.Taille && e.Blocs.Concat(e.Dehors).Last() == son && ResteInconnu(l, e.FinBlocs)) SonDouteux(d, l.Taille - e.FinBlocs);
                 if (d.Problemes.Count > 0 && d.PourquoiNon == null) d.Reparable = true;
             }
             return e;

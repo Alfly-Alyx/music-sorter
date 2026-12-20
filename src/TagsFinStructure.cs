@@ -53,7 +53,7 @@ namespace RangeurMusique
                 var z = l.Lire(p, Math.Min(fin - p, 1 << 20));
                 int k = Signature(z, e.Ext);
                 if (k < 0) { d.Abimes.Add("début du son introuvable"); d.PourquoiNon = "son introuvable"; return e; }
-                if (k > 0 && !QueDesZeros(z.Take(k).ToArray())) d.Problemes.Add($"{k} octets étrangers entre les tags et le son");
+                if (k > 0 && !QueDesZeros(z.Take(k).ToArray())) { d.Problemes.Add($"{k} octets étrangers entre les tags et le son"); if (k > MaxOctetsInconnus) SonDouteux(d, k); }
                 e.DebutSon = p + k; e.FinSon = fin;
                 if (e.Ext == ".wv")
                 {
@@ -71,7 +71,7 @@ namespace RangeurMusique
                         var reste = l.Lire(q, fin - q);
                         int s = Signature(reste, ".wv");
                         if (s >= 0) d.Abimes.Add("blocs de son illisibles au milieu (laissés tels quels)");
-                        else if (!QueDesZeros(reste)) { d.Problemes.Add($"{fin - q} octets étrangers après le son"); e.FinSon = q; }
+                        else if (!QueDesZeros(reste)) { d.Problemes.Add($"{fin - q} octets étrangers après le son"); e.FinSon = q; if (fin - q > MaxOctetsInconnus) SonDouteux(d, fin - q); }
                     }
                 }
                 d.Son.Add((e.DebutSon, e.FinSon));

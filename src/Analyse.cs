@@ -245,7 +245,8 @@ namespace RangeurMusique
             {
                 var l = Wav.Lire(f.Chemin);
                 if (l?.Fmt == null || l.Data == null) return;
-                f.WavPcm = l.Pcm;
+                f.SonDouteux = l.SonDouteux;
+                f.WavPcm = l.Pcm && !l.SonDouteux && l.Sons.Count == 1; // sinon du son pourrait manquer dans le FLAC
                 f.WavAReparer = Wav.ARparer(l);
                 if (f.WavAReparer == null) return;
                 var v = l.Fusion;

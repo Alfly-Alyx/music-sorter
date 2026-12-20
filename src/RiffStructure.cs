@@ -42,7 +42,7 @@ namespace RangeurMusique
                 e.Rf64 = Ascii(h, 0, "RF64"); e.Forme = System.Text.Encoding.ASCII.GetString(h, 8, 4);
                 long annonce = U(h, 4) + 8L;
                 string son = aiff ? "SSND" : "data", format = aiff ? "COMM" : "fmt ";
-                long p = 12;
+                long p = 12, perdu = -1; // perdu : début des octets qui ne seraient pas recopiés
                 while (p + 8 <= l.Taille)
                 {
                     var c = l.Lire(p, 8);
@@ -65,16 +65,19 @@ namespace RangeurMusique
                     if (p + 8 + t > l.Taille)
                     {
                         if (id == son) { d.Abimes.Add("son coupé : le fichier est plus court que ce qu'il annonce"); d.Problemes.Add("taille du son plus grande que le fichier"); }
-                        else { d.Problemes.Add($"bloc « {id.Trim()} » plus long que le fichier"); e.Blocs.RemoveAt(e.Blocs.Count - 1); }
+                        else { d.Problemes.Add($"bloc « {id.Trim()} » plus long que le fichier"); e.Blocs.RemoveAt(e.Blocs.Count - 1); perdu = p; }
                         p = l.Taille; break;
                     }
                     p += 8 + t + (t & 1);
                 }
                 if (p < l.Taille)
                 {
+                    perdu = p;
                     var reste = l.Lire(Math.Min(p, l.Taille), l.Taille - p);
                     if (!QueDesZeros(reste)) d.Problemes.Add($"{l.Taille - p} octets illisibles après les blocs");
                 }
+                // rien de connu entre le son et ces octets : la taille du son annoncée est peut-être trop petite (ou nulle)
+                if (perdu >= 0 && e.Blocs.LastOrDefault(b => b.Id == son || Connus.Contains(b.Id))?.Id == son && ResteInconnu(l, perdu)) SonDouteux(d, l.Taille - perdu);
                 if (!e.Blocs.Any(b => b.Id == format)) { d.Abimes.Add($"bloc « {format.Trim()} » absent"); d.PourquoiNon = "format du son inconnu"; }
                 var bs = e.Blocs.FirstOrDefault(b => b.Id == son);
                 if (bs == null) { d.Abimes.Add("bloc de son absent"); d.PourquoiNon = "son absent"; }
@@ -83,7 +86,7 @@ namespace RangeurMusique
                     // son coupé : on ne garde qu'un nombre entier d'échantillons
                     var fmt = e.Blocs.FirstOrDefault(x => x.Id == "fmt ");
                     if (!aiff && fmt != null && bs.Dispo < bs.Taille && fmt.Dispo >= 14) { int align = BitConverter.ToUInt16(l.Lire(fmt.Pos + 8 + 12, 2), 0); if (align > 0) bs.Dispo -= bs.Dispo % align; }
-                    d.Son.Add((bs.Pos + 8, bs.Pos + 8 + bs.Dispo));
+                    foreach (var b in e.Blocs.Where(x => x.Id == son)) d.Son.Add((b.Pos + 8, b.Pos + 8 + b.Dispo));
                 }
                 if (aiff)
                 {

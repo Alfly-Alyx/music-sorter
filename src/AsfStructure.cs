@@ -78,7 +78,8 @@ namespace RangeurMusique
                 if (q < l.Taille)
                 {
                     var reste = l.Lire(q, l.Taille - q);
-                    var tags = new List<TagZone>();
+                    // aucun index entre les données et ces octets : la taille des données annoncée est peut-être trop petite
+                    if (q == finReelle && ResteInconnu(l, q)) SonDouteux(d, l.Taille - q);
                     if (!QueDesZeros(reste)) d.Problemes.Add($"{l.Taille - q} octets étrangers à la fin");
                 }
                 if (d.Problemes.Count > 0 && d.PourquoiNon == null) d.Reparable = true;

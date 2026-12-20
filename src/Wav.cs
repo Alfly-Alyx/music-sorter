@@ -37,6 +37,8 @@ namespace RangeurMusique
             public bool Decale;          // un bloc mal placé (octet de bourrage manquant, déchet entre deux blocs)
             public bool FinIllisible;    // des octets en fin de fichier n'ont pas pu être lus comme des blocs
             public bool TailleRiffFausse;
+            public bool SonDouteux;      // octets inconnus juste après le son (taille du son annoncée trop petite ?) : fichier jamais réécrit ni converti
+            public List<Bloc> Sons = new List<Bloc>(); // tous les blocs de son
             public List<KeyValuePair<string, byte[]>> InfoBrut = new List<KeyValuePair<string, byte[]>>();
             public byte[] Id3, Id3Junk;      // dernier bloc ID3 / dernier ID3 caché dans un « JUNK »
             public List<byte[]> Id3Liste = new List<byte[]>(), JunkListe = new List<byte[]>(); // dans l'ordre du fichier (le dernier = le plus récent)
@@ -80,6 +82,11 @@ namespace RangeurMusique
                         // resynchronisation : bloc suivant cherché dans les 1 024 octets qui suivent
                         long trouve = -1;
                         for (long p = pos + 1; p <= Math.Min(pos + 1024, fs.Length - 8); p++) if (Plausible(p)) { trouve = p; break; }
+                        if (l.Blocs.LastOrDefault()?.Id == "data")
+                        {
+                            // un octet décalé se rattrape ; davantage peut être du son
+                            if (trouve - pos > 1 && !Structure.QueDesZeros(Octets(fs, pos, (int)(trouve - pos)))) l.SonDouteux = true;
+                        }
                         if (trouve < 0) { l.FinIllisible = true; break; }
                         l.Decale = true; pos = trouve;
                     }
@@ -95,9 +102,14 @@ namespace RangeurMusique
                     }
                     pos = suivant;
                 }
-                if (pos < fs.Length - 1) l.FinIllisible = true;
+                if (pos < fs.Length - 1)
+                {
+                    l.FinIllisible = true;
+                    if (l.Blocs.LastOrDefault()?.Id == "data") using (var lt = new Structure.Lecteur(chemin)) l.SonDouteux |= Structure.ResteInconnu(lt, pos);
+                }
                 l.Fmt = l.Blocs.FirstOrDefault(x => x.Id == "fmt ");
                 l.Data = l.Blocs.FirstOrDefault(x => x.Id == "data");
+                l.Sons = l.Blocs.Where(x => x.Id == "data").ToList();
                 if (l.Fmt != null && l.Fmt.Taille >= 16)
                 {
                     var f = Octets(fs, l.Fmt.Contenu, 16);
@@ -228,7 +240,7 @@ namespace RangeurMusique
         /// <summary>Ce qu'une réparation apporterait (null = rien à faire).</summary>
         public static string ARparer(Lecture l)
         {
-            if (l == null || l.Fmt == null || l.Data == null || l.Fusion.Vide) return null;
+            if (l == null || l.Fmt == null || l.Data == null || l.SonDouteux || l.Fusion.Vide) return null;
             var mi = Differences(l.Info, l.Fusion, true).ToList(); var m3 = Differences(l.Id3Premier, l.Fusion, false).ToList();
             var r = new List<string>();
             if (!l.Propre) r.Add("blocs mal placés remis en ordre");
@@ -314,18 +326,21 @@ namespace RangeurMusique
             }
         }
 
+        const string MessageSonDouteux = "des octets inconnus suivent le son : la taille annoncée est peut-être fausse, du son pourrait être coupé";
+
         /// <summary>Écrit dans « sortie » une copie propre du WAV : mêmes blocs (son recopié octet par octet), sans les blocs « JUNK »,
         /// avec une zone INFO et une zone ID3 complètes et bien placées. Vérifie le résultat ; exception si quoi que ce soit diffère.</summary>
         public static void Reecrire(string source, string sortie, Valeurs imposees = null, Valeurs repli = null)
         {
             var l = Lire(source);
             if (l?.Fmt == null || l.Data == null) throw new IOException("WAV illisible");
+            if (l.SonDouteux) throw new IOException(MessageSonDouteux);
             l.Fusion = Fusionner(imposees ?? new Valeurs(), l.Fusion, repli ?? new Valeurs());
             var info = NouvelleInfo(l); var id3 = NouvelID3(l);
             string shaData, shaFmt;
             using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                shaData = Sha256(src, l.Data.Contenu, l.Data.Taille); shaFmt = Sha256(src, l.Fmt.Contenu, l.Fmt.Taille);
+                shaData = string.Join("|", l.Sons.Select(b => Sha256(src, b.Contenu, b.Taille))); shaFmt = Sha256(src, l.Fmt.Contenu, l.Fmt.Taille);
                 using (var o = new FileStream(sortie, FileMode.CreateNew, FileAccess.Write))
                 {
                     o.Write(Encoding.ASCII.GetBytes("RIFF"), 0, 4); o.Write(new byte[4], 0, 4); o.Write(Encoding.ASCII.GetBytes("WAVE"), 0, 4);
@@ -350,8 +365,8 @@ namespace RangeurMusique
             var v = Lire(sortie);
             using (var s = new FileStream(sortie, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                if (v == null || !v.Propre || v.Data == null || v.Fmt == null || v.Data.Taille != l.Data.Taille
-                    || Sha256(s, v.Data.Contenu, v.Data.Taille) != shaData || Sha256(s, v.Fmt.Contenu, v.Fmt.Taille) != shaFmt)
+                if (v == null || !v.Propre || v.Data == null || v.Fmt == null || v.SonDouteux
+                    || string.Join("|", v.Sons.Select(b => Sha256(s, b.Contenu, b.Taille))) != shaData || Sha256(s, v.Fmt.Contenu, v.Fmt.Taille) != shaFmt)
                     throw new IOException("Vérification : le son réécrit diffère de l'original");
             }
             if (Differences(v.Info, l.Fusion, true).Any() || Differences(v.Id3Premier, l.Fusion, false).Any() || v.Id3Liste.Count != 1)
@@ -390,6 +405,8 @@ namespace RangeurMusique
         {
             var l = Lire(source);
             if (l?.Data == null || !l.Pcm) throw new IOException("WAV non PCM 16/24 bits : non converti");
+            if (l.SonDouteux) throw new IOException(MessageSonDouteux);
+            if (l.Sons.Count > 1) throw new IOException("le son est en plusieurs blocs : non converti, le FLAC n'en prendrait qu'un");
             var f = Fusionner(imposees ?? new Valeurs(), l.Fusion, repli ?? new Valeurs());
             string md5;
             using (var s = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))

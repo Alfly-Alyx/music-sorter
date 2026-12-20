@@ -69,7 +69,7 @@ namespace RangeurMusique
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create(url);
-                    req.UserAgent = "MusicSorter/1.9 ( https://github.com/Alfly-Alyx/music-sorter )";
+                    req.UserAgent = "MusicSorter/" + MiseAJour.VersionActuelle + " ( https://github.com/Alfly-Alyx/music-sorter )";
                     req.Accept = "application/json";
                     req.Timeout = 20000;
                     using (var rep = (HttpWebResponse)req.GetResponse())

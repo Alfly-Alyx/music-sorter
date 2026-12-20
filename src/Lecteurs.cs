@@ -120,6 +120,7 @@ namespace RangeurMusique
                     while (p + 12 <= Length)
                     {
                         Seek(p); var c = ReadBlock(12); var id = c.Mid(0, 4).ToString(StringType.Latin1); long t = (long)c.Mid(4, 8).ToULong(true);
+                        if (t < 0 || t > Length - p - 12) t = Length - p - 12; // taille impossible : on s'arrête à la fin du fichier
                         if (id == "PROP")
                         {
                             long q = p + 16, fin = p + 12 + t;
@@ -128,6 +129,7 @@ namespace RangeurMusique
                                 Seek(q); var s = ReadBlock(12); var sid = s.Mid(0, 4).ToString(StringType.Latin1); long st = (long)s.Mid(4, 8).ToULong(true);
                                 if (sid == "FS  ") freq = ReadBlock(4).ToUInt(true);
                                 else if (sid == "CHNL") canaux = ReadBlock(2).ToUShort(true);
+                                if (st < 0 || st > fin - q - 12) break;
                                 q += 12 + st + (st & 1);
                             }
                         }

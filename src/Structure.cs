@@ -149,6 +149,31 @@ namespace RangeurMusique
         public static bool Ascii(byte[] b, int p, string s) { if (p < 0 || p + s.Length > b.Length) return false; for (int i = 0; i < s.Length; i++) if (b[p + i] != s[i]) return false; return true; }
         public static bool QueDesZeros(byte[] b) => b.All(x => x == 0);
 
+        /// <summary>Vrai si la zone [de ; fin du fichier[ contient autre chose que des zéros et des tags connus (ID3, APE, Lyrics3).
+        /// Juste après le son, ces octets peuvent être du son que l'en-tête n'annonce pas : on ne les retire jamais.</summary>
+        public static bool ResteInconnu(Lecteur l, long de)
+        {
+            long fin = LireTagsFin(l, de, new List<TagZone>(), new Diag());
+            var h = l.Lire(de, 10);
+            if (h.Length == 10 && Ascii(h, 0, "ID3") && ((h[6] | h[7] | h[8] | h[9]) & 0x80) == 0)
+            {
+                long suite = de + 10 + ((h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9]) + ((h[5] & 0x10) != 0 ? 10 : 0);
+                if (suite <= fin) de = suite;
+            }
+            for (long p = de; p < fin; p += 1 << 20) if (!QueDesZeros(l.Lire(p, Math.Min(1 << 20, fin - p)))) return true;
+            return false;
+        }
+
+        /// <summary>Au-delà, des octets inconnus à côté du son ne sont pas retirés.</summary>
+        public const long MaxOctetsInconnus = 64 << 10;
+
+        /// <summary>Des octets qui suivent le son ne sont pas identifiés : fichier signalé, jamais réécrit.</summary>
+        public static void SonDouteux(Diag d, long octets)
+        {
+            d.Abimes.Add($"{octets} octets inconnus à côté du son : peut-être du son que l'en-tête n'annonce pas");
+            d.PourquoiNon = d.PourquoiNon ?? "une réparation pourrait couper du son";
+        }
+
         // ---------------- tags ID3v2 / APE / ID3v1 placés avant ou après le son ----------------
 
         public class TagZone { public long Debut, Fin; public string Sorte; public byte[] Octets; }
