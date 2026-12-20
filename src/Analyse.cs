@@ -162,6 +162,7 @@ namespace RangeurMusique
                     f.TagAlbumArtistsBruts = tag.AlbumArtists ?? new string[0];
                     f.TagAlbumBrut = tag.Album;
                     f.TagTitre = Propre(tag.Title);
+                    f.TagTitreBrut = PlusieursTitres(t) ? null : tag.Title;
                     f.TagPiste = (int)Math.Min(tag.Track, 999);
                     f.TagDisque = (int)Math.Min(tag.Disc, 99);
                     f.TagAnnee = (int)tag.Year;
@@ -254,7 +255,7 @@ namespace RangeurMusique
                 if (v.ArtisteAlbum != null) { f.TagArtisteAlbum = Propre(v.ArtisteAlbum); f.TagAlbumArtistsBruts = new[] { v.ArtisteAlbum }; }
                 else if (f.TagsRiffInfo) { f.TagArtisteAlbum = null; f.TagAlbumArtistsBruts = new string[0]; }
                 if (v.Album != null) { f.TagAlbum = Propre(v.Album); f.TagAlbumBrut = v.Album; }
-                if (v.Titre != null) f.TagTitre = Propre(v.Titre);
+                if (v.Titre != null) { f.TagTitre = Propre(v.Titre); f.TagTitreBrut = v.Titre; }
                 if (v.Piste > 0) f.TagPiste = Math.Min(v.Piste, 999);
                 if (v.Annee != null && int.TryParse(v.Annee, out var an)) f.TagAnnee = an;
                 f.ErreurTag = null;
@@ -262,6 +263,19 @@ namespace RangeurMusique
                     f.TagArtisteAlbum = null;
             }
             catch { f.WavAReparer = null; }
+        }
+
+        /// <summary>Fichier avec plusieurs champs titre : TagLib n'en garderait qu'un en l'écrivant, on n'y touche donc pas.</summary>
+        static bool PlusieursTitres(TagLib.File t)
+        {
+            if (t.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment x && x.GetField("TITLE").Length > 1) return true;
+            if (t.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3)
+            {
+                var l = id3.GetFrames<TagLib.Id3v2.TextInformationFrame>("TIT2").ToList();
+                if (l.Count > 1 || l.Any(c => c.Text.Length > 1)) return true;
+            }
+            if (t.GetTag(TagLib.TagTypes.Ape) is TagLib.Ape.Tag ape && ape.GetItem("Title") is TagLib.Ape.Item it && it.ToStringArray().Length > 1) return true;
+            return false;
         }
 
         static string Propre(string s)

@@ -127,13 +127,13 @@ namespace RangeurMusique
             haut.Controls.Add(txtSource, 1, 0); haut.Controls.Add(b1, 2, 0);
             haut.Controls.Add(new Label { Text = "Ranger dans :", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 1);
             haut.Controls.Add(txtDest, 1, 1); haut.Controls.Add(b2, 2, 1);
-            var aide = new Label { Text = "Vide = range à l'intérieur de la bibliothèque elle-même. Dans les tags, seuls artiste et album sont mis en accord avec le rangement ; les noms de fichiers changent seulement selon les options cochées. Rien n'est supprimé ni écrasé.", AutoSize = true, ForeColor = Color.DimGray };
+            var aide = new Label { Text = "Vide = range à l'intérieur de la bibliothèque elle-même. Dans les tags, artiste et album sont mis en accord avec le rangement ; les noms de fichiers et les titres changent seulement selon les options cochées. Rien n'est supprimé ni écrasé.", AutoSize = true, ForeColor = Color.DimGray };
             haut.Controls.Add(aide, 1, 2);
 
             var opts = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
             chkDisques = new CheckBox { Text = "Sous-dossiers CD1, CD2… pour les albums en plusieurs disques", AutoSize = true, Checked = true };
             chkRenommer = new CheckBox { Text = "Renommer aussi les fichiers en « 01 - Titre » (d'après les tags)", AutoSize = true };
-            chkZeros = new CheckBox { Text = "Enlever « 00 - » devant les noms de fichiers", AutoSize = true, Checked = true };
+            chkZeros = new CheckBox { Text = "Enlever « 00 - » devant les noms de fichiers et les titres", AutoSize = true, Checked = true };
             chkVides = new CheckBox { Text = "Supprimer les dossiers devenus vides", AutoSize = true, Checked = true };
             chkDoublons = new CheckBox { Text = "Doublons de moindre qualité → Bureau\\Doublons musique (copie MP3 gardée pour l'autoradio)", AutoSize = true, Checked = true };
             chkWav = new CheckBox { Text = "WAV : réunir les tags des deux zones (INFO et ID3) et les réécrire proprement (WAV d'origine → Bureau\\WAV d'origine)", AutoSize = true, Checked = true };
@@ -258,7 +258,7 @@ namespace RangeurMusique
             var barreS = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4) };
             lblSimu = new Label { AutoSize = true, MaximumSize = new Size(1300, 0), Text = "Pas encore de simulation. Clique sur « 2. Simuler » : rien n'est touché.", Margin = new Padding(0, 6, 20, 6) };
             cmbSimuFiltre = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
-            cmbSimuFiltre.Items.AddRange(new object[] { "Déplacements prévus", "Nom déjà pris à l'arrivée (laissés en place)", "Doublons identiques (laissés en place)", "Laissés en place", "Déjà en place", "Tout", "Tags artiste/album corrigés", "WAV réparés / convertis en FLAC", "Structure réparée", "Son abîmé (signalé)" });
+            cmbSimuFiltre.Items.AddRange(new object[] { "Déplacements prévus", "Nom déjà pris à l'arrivée (laissés en place)", "Doublons identiques (laissés en place)", "Laissés en place", "Déjà en place", "Tout", "Tags corrigés (artiste, album, titre)", "WAV réparés / convertis en FLAC", "Structure réparée", "Son abîmé (signalé)" });
             cmbSimuFiltre.SelectedIndex = 0;
             cmbSimuFiltre.SelectedIndexChanged += (s, e) => RemplirOps();
             barreS.Controls.Add(lblSimu);
@@ -358,6 +358,8 @@ namespace RangeurMusique
             var resume = Rapport.ResumePlan(p);
             lblSimu.Text = "SIMULATION : " + resume + (p.Avertissements.Count > 0 ? $"\n{p.Avertissements.Distinct().Count()} albums réunis ou avertissements : voir « Exporter le rapport »." : "");
             lblEtat.Text = "Simulation terminée. Vérifie l'onglet Simulation, puis « 3. Ranger pour de vrai » si ça te va.";
+            // seulement des tags à corriger : on montre leur liste, pas une liste de déplacements vide
+            if (cmbSimuFiltre.SelectedIndex == 0 && !plan.Deplacements.Any() && plan.Tags.Count > 0) cmbSimuFiltre.SelectedIndex = 6;
             RemplirOps(); RemplirArbre(); RemplirGrille();
             onglets.SelectedTab = tabSimu;
             MajBoutons();
@@ -367,13 +369,14 @@ namespace RangeurMusique
         {
             if (plan == null || !simulationAJour) { MessageBox.Show(this, "Relance d'abord la simulation : quelque chose a changé depuis.", Text); return; }
             int n = plan.Deplacements.Count();
-            int nt = plan.Tags.Select(t => t.Op).Distinct().Count();
+            int nt = plan.Tags.Where(t => t.Champ != "TITRE").Select(t => t.Op).Distinct().Count(), nz = plan.Tags.Count(t => t.Champ == "TITRE");
             if (plan.RienAFaire) { MessageBox.Show(this, "Rien à faire.", Text); return; }
             int ns = plan.Wav.Count(w => w.Structure), nw = plan.Wav.Count - ns;
             var msg = $"{n} fichiers vont être déplacés, exactement comme dans la simulation.\n" +
                       (ns > 0 ? $"{ns} fichiers à la structure abîmée seront réécrits au propre, son vérifié identique (originaux dans {plan.DossierOriginauxStructure}).\n" : "") +
                       (nw > 0 ? $"{nw} WAV seront réparés ou convertis en FLAC (originaux dans {plan.DossierOriginauxWav}).\n" : "") +
-                      (nt > 0 ? $"{nt} morceaux auront leurs tags artiste / album mis en accord (majuscules, orthographe retenue, album des copains du dossier).\n" : "") + "\n" +
+                      (nt > 0 ? $"{nt} morceaux auront leurs tags artiste / album mis en accord (majuscules, orthographe retenue, album des copains du dossier).\n" : "") +
+                      (nz > 0 ? $"{nz} morceaux auront « 00 - » retiré de leur titre (tag).\n" : "") + "\n" +
                       "• Aucun fichier n'est supprimé, aucun n'est écrasé. Aucun autre tag n'est modifié.\n" +
                       "• Chaque déplacement est noté dans un journal avant d'être fait : « Annuler un rangement… » remet tout en place.\n" +
                       "• Un fichier modifié depuis la simulation n'est pas touché.\n\n" +
@@ -402,10 +405,12 @@ namespace RangeurMusique
                 Execution.PlanAnnulation pa = null;
                 try { pa = Execution.SimulerAnnulation(dlg.FileName); }
                 catch (Exception ex) { MessageBox.Show(this, "Journal illisible : " + ex.Message, Text); return; }
+                int nbTags = pa.TagsARemettre.Select(t => t.Chemin).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 var msg = $"SIMULATION DE L'ANNULATION\n\n{pa.ARemettre.Count} fichiers seront remis à leur emplacement d'origine.\n{pa.DejaRemis} sont déjà à leur place d'origine.\n" +
+                          (nbTags > 0 ? $"{nbTags} morceaux : tags remis comme avant (sauf s'ils ont changé depuis).\n" : "") +
                           (pa.Problemes.Count > 0 ? $"{pa.Problemes.Count} cas non touchés :\n  " + string.Join("\n  ", pa.Problemes.Take(8)) + (pa.Problemes.Count > 8 ? "\n  …" : "") + "\n" : "") +
                           "\nRien n'est supprimé ni écrasé. On remet en place ?";
-                if (pa.ARemettre.Count == 0) { MessageBox.Show(this, msg.Replace("On remet en place ?", "Rien à faire."), Text); return; }
+                if (pa.ARemettre.Count == 0 && nbTags == 0) { MessageBox.Show(this, msg.Replace("On remet en place ?", "Rien à faire."), Text); return; }
                 if (MessageBox.Show(this, msg, "Annuler un rangement", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 Bilan b = null;
                 await Executer("Remise en place…", (pr, t) => { b = Execution.Annuler(pa, pr, t); }, true);
@@ -424,7 +429,7 @@ namespace RangeurMusique
             if (b.IgnoresModifies > 0) sb.AppendLine($"{b.IgnoresModifies} non touchés (changés depuis la simulation ou place prise).");
             if (b.Erreurs > 0) sb.AppendLine($"{b.Erreurs} erreurs (ces fichiers sont restés à leur place).");
             if (b.DossiersRenommes > 0) sb.AppendLine(rangement ? $"{b.DossiersRenommes} dossiers renommés (majuscules)." : $"{b.DossiersRenommes} dossiers remis à leur ancienne casse.");
-            if (b.TagsCorriges > 0) sb.AppendLine(rangement ? $"{b.TagsCorriges} morceaux : tags artiste/album corrigés." : $"{b.TagsCorriges} morceaux : tags remis comme avant.");
+            if (b.TagsCorriges > 0) sb.AppendLine(rangement ? $"{b.TagsCorriges} morceaux : tags corrigés." : $"{b.TagsCorriges} morceaux : tags remis comme avant.");
             if (b.TagsNonCorriges > 0) sb.AppendLine($"{b.TagsNonCorriges} morceaux dont les tags n'ont pas pu être " + (rangement ? "corrigés" : "remis") + " (voir détail).");
             if (rangement && b.DossiersSupprimes > 0) sb.AppendLine($"{b.DossiersSupprimes} dossiers devenus vides supprimés (recréés en cas d'annulation).");
             if (rangement && b.WavReecrits > 0) sb.AppendLine($"{b.WavReecrits} WAV : tags réparés (les originaux sont dans Bureau\\WAV d'origine).");

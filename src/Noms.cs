@@ -83,6 +83,12 @@ namespace RangeurMusique
             return r.Length == 0 ? nomFichier : r + ext;
         }
 
+        // Dans un titre : au moins deux zéros et un tiret entouré d'espaces (« 0.0.7 (Shanty Town) », « 00:30 » ou « 0 - 60 » sont de vrais titres)
+        static readonly Regex RxZerosTitre = new Regex(@"^\s*0{2,}\s+[-–]\s+(?=\S)");
+
+        /// <summary>« 00 - Artiste - Titre » → « Artiste - Titre » (titre enregistré dans les tags).</summary>
+        public static string TitreSansZeros(string titre) => titre == null ? null : RxZerosTitre.Replace(titre, "");
+
         // ---------- Noms Windows ----------
 
         /// <summary>Rend un nom utilisable comme dossier ou fichier Windows (caractères interdits, points finaux, noms réservés).</summary>

@@ -42,7 +42,8 @@ namespace RangeurMusique
                    $"{dep.Count(o => o.MisDeCote && !o.Doublon)} pochettes en cache / fichiers système en trop mis de côté dans {Analyse.DossierInterne}\\Mis de côté, " +
                    $"{p.DossiersVidesExistants.Count} dossiers déjà vides à supprimer, " +
                    $"{p.DossiersRenommes.Count} dossiers renommés (majuscules), {dep.Count(o => o.Fichier.EstAudio && !string.Equals(Path.GetFileName(o.Source), Path.GetFileName(o.Cible), StringComparison.Ordinal))} fichiers renommés, " +
-                   $"{p.Tags.Select(t => t.Op).Distinct().Count()} morceaux dont les tags artiste/album seront mis en accord, " +
+                   $"{p.Tags.Where(t => t.Champ != "TITRE").Select(t => t.Op).Distinct().Count()} morceaux dont les tags artiste/album seront mis en accord, " +
+                   $"{p.Tags.Count(t => t.Champ == "TITRE")} titres (tags) sans leur « 00 - », " +
                    $"{p.Wav.Count(w => !w.Flac && !w.Structure)} WAV aux tags réparés, {p.Wav.Count(w => w.Flac)} WAV convertis en FLAC (originaux dans {(p.DossierOriginauxWav ?? "—")}), " +
                    $"{p.Wav.Count(w => w.Structure)} fichiers à la structure abîmée réécrits au propre (originaux dans {(p.DossierOriginauxStructure ?? "—")}), {p.Ops.Count(o => o.Fichier?.StructAbime != null)} fichiers au son abîmé signalés. Aucun fichier supprimé ni écrasé.";
         }
@@ -85,10 +86,17 @@ namespace RangeurMusique
                     foreach (var (an, nv) in p.DossiersRenommes) sb.AppendLine($"{Rel(p.Destination, an)}  ->  {Path.GetFileName(nv)}");
                     sb.AppendLine();
                 }
-                if (p.Tags.Count > 0)
+                var titres = p.Tags.Where(t => t.Champ == "TITRE").ToList();
+                if (titres.Count > 0)
+                {
+                    sb.AppendLine("=== « 00 - » RETIRÉ DU TITRE (tag du fichier, pas son nom) ===");
+                    foreach (var t in titres) sb.AppendLine($"{Rel(p.Racine, t.Op.Source)}  « {t.AvantTexte} »  ->  « {t.ApresTexte} »");
+                    sb.AppendLine();
+                }
+                if (p.Tags.Count > titres.Count)
                 {
                     sb.AppendLine("=== TAGS ARTISTE / ALBUM MIS EN ACCORD (majuscules, orthographe retenue, album des copains) ===");
-                    foreach (var t in p.Tags) sb.AppendLine($"{Rel(p.Racine, t.Op.Source)}  [{NomChamp(t.Champ)}]  « {t.AvantTexte} »  ->  « {t.ApresTexte} »");
+                    foreach (var t in p.Tags.Where(x => x.Champ != "TITRE")) sb.AppendLine($"{Rel(p.Racine, t.Op.Source)}  [{NomChamp(t.Champ)}]  « {t.AvantTexte} »  ->  « {t.ApresTexte} »");
                     sb.AppendLine();
                 }
                 var dq = p.Deplacements.Where(o => o.Doublon).ToList();
@@ -165,7 +173,7 @@ namespace RangeurMusique
             return sb.ToString();
         }
 
-        public static string NomChamp(string c) => c == "ARTISTE" ? "artiste" : c == "ARTISTE_ALBUM" ? "artiste de l'album" : "album";
+        public static string NomChamp(string c) => c == "ARTISTE" ? "artiste" : c == "ARTISTE_ALBUM" ? "artiste de l'album" : c == "TITRE" ? "titre" : "album";
 
         public static string Rel(string racine, string chemin)
         {

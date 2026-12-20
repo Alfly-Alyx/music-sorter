@@ -21,7 +21,7 @@ namespace RangeurMusique
         public bool TagCompil;
         public string ErreurTag;
         public string[] TagPerformersBruts, TagAlbumArtistsBruts; // valeurs exactes, pour la correction des majuscules
-        public string TagAlbumBrut;
+        public string TagAlbumBrut, TagTitreBrut;     // titre brut : null si le fichier a plusieurs titres (jamais réécrit)
         public bool TagsRiffInfo;    // WAV à tags RIFF INFO seulement : lus, jamais réécrits par TagLib
         public bool TagsMkaBruts;    // MKA dont les tags sans niveau (ffmpeg) sont relus à la main : jamais réécrits par TagLib
         public string WavAReparer;   // WAV : ce que la réparation des tags changerait (null = rien)
@@ -110,7 +110,7 @@ namespace RangeurMusique
     public class ModifTag
     {
         public Operation Op;
-        public string Champ;          // ARTISTE, ARTISTE_ALBUM, ALBUM
+        public string Champ;          // ARTISTE, ARTISTE_ALBUM, ALBUM, TITRE
         public string[] Avant, Apres;
         public const char SepValeurs = '\u001F';
         public string AvantTexte => string.Join(" / ", Avant);

@@ -471,8 +471,7 @@ namespace RangeurMusique
                 var f = op.Fichier;
                 var g = f.Groupe;
                 bool wav = opsWav.ContainsKey(op);
-                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || f.SonDouteux || (f.TagsRiffInfo && !wav) || f.TagsMkaBruts || (f.WavAReparer != null && !wav) || g == null || g.NePasToucher) continue;
-                if (op.Type == TypeOp.Ignore && op.Cible == null) continue;
+                if (!f.EstAudio || op.MisDeCote || f.ErreurTag != null || f.SonDouteux || (f.TagsRiffInfo && !wav) || f.TagsMkaBruts || (f.WavAReparer != null && !wav) || g == null) continue;
                 void Ajouter(string champ, string[] avant, Func<string, string> voulu)
                 {
                     if (avant == null || avant.Length == 0) return;
@@ -481,6 +480,10 @@ namespace RangeurMusique
                     if (apres.SequenceEqual(avant, StringComparer.Ordinal)) return;
                     plan.Tags.Add(new ModifTag { Op = op, Champ = champ, Avant = avant, Apres = apres });
                 }
+                // « 00 - » devant le titre : même option que pour les noms de fichiers, albums laissés en place compris
+                if (reg.RetirerZeros && f.TagTitreBrut != null && !f.TagTitreBrut.Any(char.IsControl))
+                    Ajouter("TITRE", new[] { f.TagTitreBrut }, Noms.TitreSansZeros);
+                if (g.NePasToucher || (op.Type == TypeOp.Ignore && op.Cible == null)) continue;
                 string Artiste(string v)
                 {
                     var art = g.ArtisteFinal;
@@ -498,7 +501,7 @@ namespace RangeurMusique
             foreach (var m in plan.Tags.Where(t => opsWav.ContainsKey(t.Op)).ToList())
             {
                 var w = opsWav[m.Op]; var v = string.Join("/", m.Apres);
-                if (m.Champ == "ARTISTE") w.Imposees.Artiste = v; else if (m.Champ == "ARTISTE_ALBUM") w.Imposees.ArtisteAlbum = v; else if (m.Champ == "ALBUM" && v.Length > 0) w.Imposees.Album = v;
+                if (m.Champ == "ARTISTE") w.Imposees.Artiste = v; else if (m.Champ == "ARTISTE_ALBUM") w.Imposees.ArtisteAlbum = v; else if (m.Champ == "ALBUM" && v.Length > 0) w.Imposees.Album = v; else if (m.Champ == "TITRE") w.Imposees.Titre = v;
                 w.Raison += (w.Raison.Length > 0 ? " ; " : "") + $"{m.Champ.ToLowerInvariant().Replace('_', ' ')} « {m.AvantTexte} » → « {m.ApresTexte} »";
                 plan.Tags.Remove(m);
             }
@@ -546,7 +549,7 @@ namespace RangeurMusique
 
         string NouveauNom(Fichier f)
         {
-            var titre = f.Titre;
+            var titre = reg.RetirerZeros ? Noms.TitreSansZeros(f.Titre) : f.Titre;
             if (string.IsNullOrWhiteSpace(titre)) return f.Nom;
             // titre qui commence déjà par son numéro de piste (« 01 Adrenaline Horror ») : pas de « 01 - 01 … »
             // pas de numéro de piste dans les tags mais un au début du titre (« 02 Maurice ») : c'est lui ; numéro répété (« 01 01 Live ») : retiré à chaque fois

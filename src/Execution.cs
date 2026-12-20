@@ -463,7 +463,7 @@ namespace RangeurMusique
         }
     }
 
-    /// <summary>Écriture des tags artiste / artiste de l'album / album. Vérifie d'abord que la valeur actuelle est bien celle attendue.</summary>
+    /// <summary>Écriture des tags artiste / artiste de l'album / album / titre. Vérifie d'abord que la valeur actuelle est bien celle attendue.</summary>
     static class Tags
     {
         public static void Ecrire(string chemin, List<(string Champ, string[] Attendu, string[] Nouveau)> modifs)
@@ -482,6 +482,7 @@ namespace RangeurMusique
                 {
                     if (m.Champ == "ARTISTE") tag.Performers = m.Nouveau;
                     else if (m.Champ == "ARTISTE_ALBUM") tag.AlbumArtists = m.Nouveau;
+                    else if (m.Champ == "TITRE") tag.Title = string.IsNullOrEmpty(m.Nouveau[0]) ? null : m.Nouveau[0];
                     else if (m.Champ == "ALBUM") tag.Album = string.IsNullOrEmpty(m.Nouveau[0]) ? null : m.Nouveau[0];
                 }
                 try { t.Save(); }
@@ -514,6 +515,7 @@ namespace RangeurMusique
         static string[] Lire(TagLib.Tag tag, string champ) =>
             champ == "ARTISTE" ? (tag.Performers ?? new string[0])
             : champ == "ARTISTE_ALBUM" ? (tag.AlbumArtists ?? new string[0])
+            : champ == "TITRE" ? new[] { tag.Title ?? "" }
             : new[] { tag.Album ?? "" };
     }
 
